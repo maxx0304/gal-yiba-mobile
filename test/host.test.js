@@ -62,4 +62,36 @@ describe('房主控制器', () => {
     expect(room.phase).toBe('lobby');
     expect(errors).toEqual([[host, '壞了']]);
   });
+  it('猜的人自己查：房主用他送來的資料判定，不另外查詢', async () => {
+    const { room, host, guest } = setup();
+    let fetched = 0;
+    const control = createController({
+      room, notify: () => {}, sendError: () => {},
+      services: { pickAnswerId: async () => 'v1', fetchVisualNovel: async id => { fetched++; return demo(id); } },
+    });
+    await control.dispatch(host, { type: 'start' });
+    fetched = 0;
+    const done = control.dispatch(guest, { type: 'guess', id: 'v2', own: true });
+    control.dispatch(guest, { type: 'guessData', id: 'v2', data: demo('v2', { cover: 'https://evil.example/x.jpg' }) });
+    await done;
+    expect(fetched).toBe(0);
+    expect(room.round.games[guest].guesses).toMatchObject([{ visualNovelId: 'v2', cover: null }]);
+  });
+  it('資料沒送來或對不上，房主自己查', async () => {
+    const { room, host, guest } = setup();
+    let fetched = 0;
+    const control = createController({
+      room, notify: () => {}, sendError: () => {}, dataWait: 10,
+      services: { pickAnswerId: async () => 'v1', fetchVisualNovel: async id => { fetched++; return demo(id); } },
+    });
+    await control.dispatch(host, { type: 'start' });
+    fetched = 0;
+    await control.dispatch(guest, { type: 'guess', id: 'v2', own: true });
+    const next = control.dispatch(guest, { type: 'guess', id: 'v3', own: true });
+    control.dispatch(guest, { type: 'guessData', id: 'v3', data: demo('v1') });
+    await next;
+    expect(fetched).toBe(2);
+    expect(room.round.games[guest].guesses.map(g => g.visualNovelId)).toEqual(['v2', 'v3']);
+    expect(room.round.games[guest].status).toBe('active');
+  });
 });

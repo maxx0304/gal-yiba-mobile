@@ -114,6 +114,10 @@ try {
   check(true, '房主按開始，三支手機一起進入');
 
   let answer = await answerOf(host);
+  const hostLookups = [], guestLookups = [];
+  const lookups = list => r => { if (r.url().includes('api.vndb.org/kana/vn') && r.postData()?.includes('tags.spoiler')) list.push(r.postData()); };
+  host.on('request', lookups(hostLookups));
+  a.on('request', lookups(guestLookups));
   const wrong = Object.keys(NAMES).filter(id => id !== answer);
   check(await a.getByRole('button', { name: '猜一部作品' }).count() === 0 && await box(a).isVisible(), '輸入框直接在對局畫面上');
   check(await a.locator('.drop').isHidden(), '還沒打字不跳清單');
@@ -139,6 +143,7 @@ try {
   await cards(a).first().waitFor();
   await guess(a, NAMES[wrong[1]], wrong[1]);
   await cards(a).nth(1).waitFor();
+  check(guestLookups.length >= 1 && !hostLookups.some(body => body.includes(`"${wrong[1]}"`)), '客人猜的作品由他自己查，房主沒有另外查');
   check((await cards(a).first().locator('h1, header b').textContent()).length > 0 && await cards(a).first().locator('.val').count() >= 10, '每次猜測一張卡，最新在上');
   check(await cards(a).first().locator('.cast img').count() > 0, '猜測卡上有角色立繪');
   await a.waitForTimeout(2500);

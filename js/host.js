@@ -4,9 +4,20 @@ import { fameTierPoolSizes } from './core/game.js';
 
 const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby']);
 const GUESS_GRACE_MS = 20_000;
+// 猜測的作品／角色資料由猜的人自己查（各自的 VNDB 額度）；等太久沒送來，房主才自己查
+const DATA_WAIT_MS = 12_000;
+
+// 內容來自別人的手機：編號要對、圖片只收 VNDB 的網址
+const vndbImage = src => (typeof src === 'string' && src.startsWith('https://t.vndb.org/') ? src : null);
+export function cleanData(data, id) {
+  if (!data || typeof data !== 'object' || data.id !== id) return null;
+  const cast = Array.isArray(data.cast) ? data.cast.slice(0, 8).map(c => ({ name: String(c?.name ?? '').slice(0, 80), image: vndbImage(c?.image) })).filter(c => c.image) : [];
+  return { ...data, cover: vndbImage(data.cover), coverLarge: vndbImage(data.coverLarge), ...(data.cast ? { cast } : {}) };
+}
 
 // services: { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter }
-export function createController({ room, services, notify, sendError, now = Date.now }) {
+export function createController({ room, services, notify, sendError, now = Date.now, dataWait = DATA_WAIT_MS }) {
+  const awaiting = new Map(); // 座位 -> 等他把查到的資料送來
   const pending = new Set(); // 正在查資料的座位
   let busy = false, queue = Promise.resolve();
 
@@ -52,7 +63,20 @@ export function createController({ room, services, notify, sendError, now = Date
     notify();
   }
 
-  function submit(seat, vnId) {
+  // own：猜的人說他自己查。房主先記下收到的時間（超時照這個算），資料到了再判定
+  function fromPlayer(seat, id, fetch) {
+    return new Promise(resolve => {
+      const done = data => {
+        clearTimeout(timer);
+        awaiting.delete(seat);
+        resolve(cleanData(data, id) ?? fetch());
+      };
+      const timer = setTimeout(done, dataWait);
+      awaiting.set(seat, { id, done });
+    });
+  }
+
+  function submit(seat, vnId, own) {
     const round = room.round;
     if (room.phase !== 'active' || round?.games[seat]?.status !== 'active') return sendError(seat, '現在不能猜');
     if (pending.has(seat)) return sendError(seat, '上一個答案還在處理');
@@ -60,7 +84,8 @@ export function createController({ room, services, notify, sendError, now = Date
     if (round.games[seat].guesses.some(g => g.visualNovelId === vnId)) return sendError(seat, chars() ? '這個角色猜過了' : '這部猜過了');
     pending.add(seat);
     const received = now();
-    const loading = chars() ? services.fetchCharacter(vnId) : services.fetchVisualNovel(vnId);
+    const fetch = () => (chars() ? services.fetchCharacter(vnId) : services.fetchVisualNovel(vnId));
+    const loading = own ? fromPlayer(seat, vnId, fetch) : fetch();
     loading.catch(() => {});
     notify();
     // 依收到的順序判定，先送出的人先算
@@ -82,7 +107,12 @@ export function createController({ room, services, notify, sendError, now = Date
     if (!R.findPlayer(room, seat) || typeof action?.type !== 'string') return;
     if (HOST_ONLY.has(action.type) && seat !== R.hostId(room)) return;
     switch (action.type) {
-      case 'guess': return submit(seat, action.id);
+      case 'guess': return submit(seat, action.id, !!action.own);
+      case 'guessData': {
+        const waiting = awaiting.get(seat);
+        if (waiting && waiting.id === action.id) waiting.done(action.data);
+        return;
+      }
       case 'start': {
         if (busy) return;
         const problem = R.startProblem(room);

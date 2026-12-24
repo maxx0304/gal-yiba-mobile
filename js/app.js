@@ -244,7 +244,16 @@ function startGuest(code, name) {
   const cancel = () => { stop(); home(); };
   ctx = {
     host: false, local: false,
-    send: action => { if (!net.send({ type: 'action', action })) toast('連線中斷，沒有送出，請等連上再試'); },
+    send: action => {
+      const post = a => { if (!net.send({ type: 'action', action: a })) toast('連線中斷，沒有送出，請等連上再試'); };
+      if (action.type !== 'guess') return post(action);
+      // 猜的作品／角色自己查（用自己的 VNDB 額度），再交給房主判定。先送出編號，房主照這一刻算有沒有超時
+      const chars = view?.rules.subject === 'char';
+      post({ ...action, own: true });
+      (chars ? fetchCharacter(action.id) : fetchVisualNovel(action.id))
+        .then(({ summary, ...data }) => data, () => null) // 查不到就讓房主查
+        .then(data => post({ type: 'guessData', id: action.id, data }));
+    },
     get error() { return status; },
     quit: () => {
       if (!confirm('離開房間？')) return;
