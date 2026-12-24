@@ -131,14 +131,13 @@ export function chips(r) {
   return [chip(r.status, text, mark, `${name}：${text}，${verdictText(r)}`)];
 }
 
-export function guessCard(g, { cast = true } = {}) {
-  cast &&= g.kind !== 'char';
+export function guessCard(g) {
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',
     h('header', cover(g.cover, g.displayTitle),
       h('div', h('b', g.displayTitle), h('small', `第 ${g.guessNumber} 次${g.work ? `，《${g.work}》` : ''}`)),
       g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : g.kind === 'char' ? '同作品' : '同系列')),
-    cast ? castRow(g.cast) : null,
+    castRow(g.cast),
     h('dl.facts', ROWS.map(([label, keys]) => {
       const present = keys.filter(k => byKey.has(k));
       return present.length ? [h('dt', label), h('dd', present.flatMap(k => chips(byKey.get(k))))] : null;

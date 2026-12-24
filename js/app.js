@@ -370,7 +370,7 @@ function openPlayer(id) {
   openSheet(`${nameOf(id)} 的猜測`, {
     render: () => {
       const list = view.everyone?.[id] ?? [];
-      return list.length ? [...list].reverse().map(g => guessCard(g, { cast: false })) : h('p.hint.center', '還沒猜');
+      return list.length ? [...list].reverse().map(g => guessCard(g)) : h('p.hint.center', '還沒猜');
     },
   });
 }
@@ -405,7 +405,7 @@ function spectate(v, people) {
       choices([['guess', '猜測紀錄'], ['board', '線索整理']], watchTab, x => { watchTab = x; redraw(); })),
     !list.length ? h('p.lead', `${person.name} 還沒猜。`)
       : watchTab === 'board' ? clueBoard(v.rules.comparisonKeys, list)
-        : [...list].reverse().map((g, i) => guessCard(g, { cast: i === 0 })),
+        : [...list].reverse().map(g => guessCard(g)),
   ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : []);
 }
 
@@ -479,7 +479,7 @@ function playing(v) {
     ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
     tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
-      : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
+      : [start, [...guesses].reverse().map(g => guessCard(g))],
   ], mine ? [] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
