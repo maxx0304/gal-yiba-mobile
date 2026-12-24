@@ -4,7 +4,10 @@ import { h, button } from './ui.js';
 export const EMOTE_COUNT = 20;
 export const validEmote = id => Number.isInteger(id) && id >= 1 && id <= EMOTE_COUNT;
 const src = id => `assets/stickers/${id}.webp`;
-const SHOW_MS = 3500;
+const SHOW_MS = 3500, MAX_SHOWN = 8;
+// 左右分四道輪流出發，幾個人同時發也不會疊在一起
+const LANES = [62, 36, 10, 74];
+let lane = 0;
 
 let dock = null, send = () => {};
 
@@ -31,7 +34,8 @@ export function showEmote(name, id) {
   let box = document.querySelector('.bubbles');
   if (!box) document.body.append(box = h('div.bubbles', { 'aria-live': 'polite' }));
   const item = h('figure', h('img', { src: src(id), alt: '' }), h('figcaption', name));
+  item.style.left = `${LANES[lane++ % LANES.length] + Math.random() * 4 - 2}%`;
   box.append(item);
-  while (box.children.length > 4) box.firstChild.remove();
+  while (box.children.length > MAX_SHOWN) box.firstChild.remove();
   setTimeout(() => item.remove(), SHOW_MS);
 }

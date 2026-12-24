@@ -433,11 +433,19 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 .emote-panel[hidden] { display:none; }
 .emote-panel button { min-height:0; padding:2px; border:0; background:none; }
 .emote-panel img { display:block; width:100%; aspect-ratio:1; object-fit:contain; }
-.bubbles { position:fixed; z-index:9; right:8px; top:96px; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none; }
-.bubbles figure { display:flex; flex-direction:column; align-items:center; animation:enter .18s ease-out; }
-.bubbles img { width:96px; height:96px; object-fit:contain; border-radius:12px; }
+.bubbles { position:fixed; inset:0; z-index:9; overflow:hidden; pointer-events:none; }
+.bubbles figure { position:absolute; bottom:0; display:flex; flex-direction:column; align-items:center; animation:float-up 3.5s ease-out both; }
+.bubbles img { width:88px; height:88px; object-fit:contain; border-radius:12px; }
 .bubbles figcaption { font-size:.75rem; font-weight:700; padding:0 8px; border-radius:999px; background:var(--ink); color:var(--bg); }
-@media (prefers-reduced-motion:reduce) { .bubbles figure { animation:none; } }
+@keyframes float-up {
+  from { transform:translateY(40%); opacity:0; }
+  10% { opacity:1; }
+  60% { opacity:1; }
+  to { transform:translateY(-55vh); opacity:0; }
+}
+/* 減少動態：停在下方原地淡入淡出 */
+@keyframes float-still { from, to { opacity:0; } 10%, 75% { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .bubbles figure { bottom:140px; animation-name:float-still; } }
 body.with-emotes #app main { padding-bottom:64px; }
 .roster em { font-style:normal; font-size:.7rem; font-weight:700; padding:0 6px; border-radius:999px; background:var(--accent); color:var(--accent-ink); }
 .setting .roster, .result .roster { flex:none; }
