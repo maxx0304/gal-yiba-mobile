@@ -3,6 +3,7 @@ import * as R from '../js/room.js';
 import { toCharacter, compareCharacter, characterGuess, CHAR_KEYS } from '../js/character.js';
 import { workTags } from '../js/styles.js';
 import { clueFor } from '../js/clues.js';
+import { demo } from './fixtures.js';
 
 const vn = (id, patch = {}) => ({ id, role: 'primary', spoiler: 0, title: id, released: '2016-07-29', rating: 76, votecount: 5000, developers: [{ name: 'Yuzusoft' }], ...patch });
 const trait = (name, group_name, patch = {}) => ({ name, group_name, spoiler: 0, sexual: false, lie: false, ...patch });
@@ -66,22 +67,30 @@ describe('猜角色的房間', () => {
 
 describe('猜作品的標籤', () => {
   const t = (id, name, score = 2, patch = {}) => ({ id, name, score, spoilerLevel: 0, category: 'cont', ...patch });
-  it('類型有幾種列幾種，再補題材；劇透與色情標籤不列', () => {
+  it('類型排最前面、其餘全部列出；劇透與色情標籤不列', () => {
     const tags = workTags(
-      [t('g96', 'Romance', 2.9), t('g47', 'School Life', 2.5), t('g596', 'Nakige', 2, { category: 'tech' }), t('g19', 'Mystery', 3, { spoilerLevel: 2 }), t('g214', 'Nukige', 3, { category: 'ero' })],
+      [t('g96', 'Romance', 2.9), t('g47', 'School Life', 2.5), t('g596', 'Nakige', 2, { category: 'tech' }), t('g201', "Protagonist's Childhood Friend as a Heroine"),
+        t('g105', 'Science Fiction'), t('g19', 'Mystery', 3, { spoilerLevel: 2 }), t('g214', 'Nukige', 3, { category: 'ero' })],
       [{ name: '废萌', count: 3 }, { name: '剧情', count: 2 }, { name: '催泪', count: 1 }],
     );
-    expect(tags).toEqual(['泣系', '萌系', '劇情作', '恋爱', '校园']);
+    expect(tags.slice(0, 3)).toEqual(['泣系', '萌系', '劇情作']);
+    expect(tags.slice(3).sort()).toEqual(['恋爱', '校园', '科幻', '青梅竹馬'].sort());
+  });
+  it('劇情作、萌系、泣系可以同時成立', () => {
+    const tags = workTags([t('g147', 'Drama', 2.5), t('g142', 'Slice of Life Comedy', 2), t('g596', 'Nakige', 2.8, { category: 'tech' })]);
+    expect(tags.filter(x => ['劇情作', '萌系', '泣系'].includes(x))).toEqual(['泣系', '劇情作', '萌系']);
   });
   it('兩邊都有的排前面，再照標記人數', () => {
-    const tags = workTags([t('g2', 'Fantasy', 1.6), t('g47', 'School Life', 3)], [{ name: '奇幻', count: 5 }, { name: '治愈', count: 900 }, { name: '悬疑', count: 20 }]);
-    expect(tags).toEqual(['奇幻', '治愈', '悬疑', '校园']);
+    expect(workTags([t('g2', 'Fantasy', 1.6), t('g105', 'Science Fiction', 3)], [{ name: '奇幻', count: 5 }, { name: '推理', count: 900 }]))
+      .toEqual(['奇幻', '推理', '科幻']);
   });
-  it('VNDB 的日常喜劇只在不是泣系／鬱系時推測為萌系', () => {
-    expect(workTags([t('g142', 'Slice of Life Comedy')])).toContain('萌系');
-    expect(workTags([t('g142', 'Slice of Life Comedy'), t('g596', 'Nakige')])).not.toContain('萌系');
-  });
-  it('沒有 Bangumi 標籤時只用 VNDB', () => {
-    expect(workTags([t('g693', 'Utsuge'), t('g2', 'Fantasy')])).toEqual(['鬱系', '奇幻']);
+  it('猜測卡列出全部標籤，每個各自判定', () => {
+    const room = R.createRoom('ABCDE', 'solo');
+    R.join(room, 'secret-key-0', '我');
+    R.startMatch(room, demo('v1', { allTags: ['甲', '乙', '丙', '丁', '戊', '己', '庚'] }), 1000);
+    R.guess(room, 'p1', demo('v2', { allTags: ['庚', '辛', '壬', '癸', '子', '丑', '寅', '卯', '辰', '巳'] }), 2000);
+    const r = R.viewFor(room, 'p1', 3000).game.guesses[0].comparison.find(c => c.key === 'tags');
+    expect(r).toMatchObject({ status: 'partial', overlap: ['庚'] });
+    expect(r.guessValue).toHaveLength(10);
   });
 });

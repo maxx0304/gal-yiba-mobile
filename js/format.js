@@ -5,7 +5,7 @@ export const LABELS = {
   developer: '開發商', publisher: '發行商', scenarioWriter: '劇本家', heroineHairColor: '女主髮色',
   releaseYear: '發售年份', playtime: '遊戲長度', vndbRating: 'VNDB 評分', bangumiRating: 'Bangumi 評分',
   vndbVoteCount: 'VNDB 人氣', bangumiVoteCount: 'Bangumi 人氣', animeAdaptation: '動畫化',
-  ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '類型與題材',
+  ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '標籤',
   sex: '性別', role: '身分', hair: '髮色', eyes: '瞳色', age: '年齡', height: '身高', appearances: '登場作品數',
   debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', popularity: '作品人氣', voice: '聲優', traits: '角色特徵',
 };

@@ -259,7 +259,7 @@ export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) 
     languages: orNull(vn.languages ?? []),
     tags: selectImportantTags(tagDetails, [], 0).map(t => t.name),
     tagDetails,
-    styleTags: workTags(tagDetails, bangumi?.tags),
+    allTags: workTags(tagDetails, bangumi?.tags),
     seriesIds: unique([vn.id, ...(vn.relations ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id)]),
     developerFamilyIds: orNull(family),
     provenance: {},
@@ -278,7 +278,7 @@ export const cleanDescription = text => (text || '')
   .replace(/\n{3,}/g, '\n\n').trim();
 
 // 查過的作品存在手機上一週，少打 API（VNDB 每個 IP 5 分鐘 200 次，同一個 Wi-Fi 共用）
-const STORE = 'vn-cache4', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
+const STORE = 'vn-cache7', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
 const readStore = () => { try { return JSON.parse(globalThis.localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 function remember(id, vn) {
   try {

@@ -4,9 +4,8 @@
 import { defaultGameRules, comparisonKeys } from './core/domain.js';
 import { roundScores, END_BASE } from './scoring.js';
 import { createGameSessionForAnswer, submitGuess, visualNovelForRules, fameTierPoolSizes } from './core/game.js';
-import { compareField } from './core/comparison.js';
 import { defaultComparisonKeys } from './core/domain.js';
-import { CHAR_KEYS, characterGuess } from './character.js';
+import { CHAR_KEYS, characterGuess, compareList } from './character.js';
 
 export const CAPACITY = { solo: 1, race: 10 };
 export const CUSTOM_MAX = 60;
@@ -137,7 +136,7 @@ export function startMatch(room, answer, now = Date.now()) {
 
 export function startRound(room, answer, now = Date.now()) {
   const char = room.rules.subject === 'char';
-  const prepared = char ? clone(answer) : withStyles(visualNovelForRules(answer, room.rules), answer);
+  const prepared = char ? clone(answer) : withAllTags(visualNovelForRules(answer, room.rules), answer);
   const base = char ? { id: `char-${now}`, status: 'active', guesses: [] }
     : createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
   const games = {};
@@ -148,8 +147,9 @@ export function startRound(room, answer, now = Date.now()) {
   room.winnerId = null;
 }
 
-// 猜作品的標籤用 styles.js 整理出來的那一份（原作只取三個）
-const withStyles = (prepared, vn) => (vn.styleTags ? { ...prepared, tags: vn.styleTags } : prepared);
+// 原作只取三個標籤；這裡改用 styles.js 整理出的完整清單，全部列出、逐一判定
+const withAllTags = (prepared, vn) => (vn.allTags ? { ...prepared, tags: vn.allTags } : prepared);
+const tagResult = (guess, answer) => (guess?.length && answer ? compareList('tags', guess, answer) : { key: 'tags', status: 'unknown', guessValue: null });
 
 function submitCharacter(room, game, character, now) {
   if (game.status !== 'active') return { ok: false, error: 'GAME_FINISHED', game };
@@ -213,10 +213,7 @@ export function guess(room, id, visualNovel, now = Date.now()) {
     record.displayTitle = visualNovel.displayTitle ?? record.displayTitle;
     record.cover = visualNovel.cover ?? null;
     record.cast = visualNovel.cast ?? [];
-    if (visualNovel.styleTags && room.round.answer.tags) {
-      const tags = compareField('tags', { tags: visualNovel.styleTags }, room.round.answer);
-      record.comparison = record.comparison.map(r => (r.key === 'tags' ? tags : r));
-    }
+    if (visualNovel.allTags) record.comparison = record.comparison.map(r => (r.key === 'tags' ? tagResult(visualNovel.allTags, room.round.answer.tags) : r));
   }
   if (outcome.game.status === 'won') {
     room.round.solvers.push(id);

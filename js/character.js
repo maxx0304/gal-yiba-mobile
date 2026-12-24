@@ -8,8 +8,6 @@ export const CHAR_KEYS = [
 ];
 // 數值差在這個範圍內算接近
 export const CHAR_NEAR = { age: 2, height: 5, appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.5 };
-// 清單太長時卡片只列幾個（中的排前面）
-const SHOWN = { developer: 5, voice: 4, traits: 8 };
 const ROLES = ['main', 'primary', 'side', 'appears'];
 const ROLE_WORD = { main: '主角', primary: '主要角色', side: '配角', appears: '客串' };
 const SEX_WORD = { m: '男', f: '女', b: '兩性', n: '無性別' };
@@ -104,14 +102,15 @@ export async function pickCharacter(vnId, exclude = [], random = Math.random) {
   return pool.length ? pool[Math.floor(random() * pool.length)].id : null;
 }
 
-function compareList(key, guess, answer) {
+export function compareList(key, guess, answer) {
   const has = new Set(answer);
   const overlap = guess.filter(v => has.has(v));
   const exact = guess.length === answer.length && overlap.length === answer.length;
-  const shown = [...overlap, ...guess.filter(v => !has.has(v))].slice(0, SHOWN[key] ?? guess.length);
+  // 全部列出，中的排前面
+  const shown = [...overlap, ...guess.filter(v => !has.has(v))];
   return {
     key, status: exact ? 'exact' : overlap.length ? 'partial' : 'miss',
-    overlap: overlap.filter(v => shown.includes(v)), guessValue: shown,
+    overlap, guessValue: shown,
   };
 }
 

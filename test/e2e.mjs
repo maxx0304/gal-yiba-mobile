@@ -145,8 +145,8 @@ try {
   await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
   check(await a.locator('.board dt').count() === 12, '線索板 12 項整理目前已知');
-  check(await a.evaluate(() => document.querySelector('.board').getBoundingClientRect().bottom <= innerHeight), '線索板在一個畫面裡看得完');
-  await shot(a, '06-board');
+  check(await a.locator('.board dd[data-key="tags"] .val').count() >= 4, '線索板列出猜過的全部標籤');
+  await shot(a, '06-board', true);
   await tap(a, '猜測紀錄');
   await host.getByRole('button', { name: '戰況' }).click();
   await host.locator('.sheet .players', { hasText: /中 \d+ 項/ }).waitFor();
