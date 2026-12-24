@@ -155,6 +155,17 @@ describe('對局', () => {
     const back = R.join(room, key, '改名了');
     expect([back.id, back.name, room.scores[guest]]).toEqual([guest, '改名了', score]);
   });
+  it('大家猜完只剩斷線的人：等 15 秒就結算，不用等他超時', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    Object.assign(R.findPlayer(room, guest), { online: false, offlineAt: T });
+    expect(R.settleAbsent(room, T + 20_000)).toBe(false);   // 還沒有人猜完，繼續等
+    R.surrender(room, host);
+    expect(R.settleAbsent(room, T + 10_000)).toBe(false);
+    expect(R.settleAbsent(room, T + 15_000)).toBe(true);
+    expect(room.phase).toBe('round_result');
+    expect(room.scores).toHaveProperty(guest);
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);

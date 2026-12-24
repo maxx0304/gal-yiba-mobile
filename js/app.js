@@ -190,7 +190,7 @@ let hostCleanup = null;
 function startHost({ name, mode = 'race', saved = null, code = newCode(), key = pid }) {
   const local = mode === 'solo';
   const room = saved || R.createRoom(code, mode);
-  if (saved) for (const p of room.players) if (p.key !== key) p.online = false;
+  if (saved) for (const p of room.players) if (p.key !== key) Object.assign(p, { online: false, offlineAt: Date.now() });
   const me = R.findByKey(room, key) ?? R.join(room, key, name);
   if (!saved) room.rules.pool.fameTier = 'novice';
   let net = null, error = '', timer = null, closed = false;
@@ -268,7 +268,7 @@ function startHost({ name, mode = 'race', saved = null, code = newCode(), key = 
         if (!player) return;
         // 大廳直接移除（重連會自動再加入）；比賽中保留座位
         if (room.phase === 'lobby') R.leave(room, player.id);
-        else player.online = false;
+        else Object.assign(player, { online: false, offlineAt: Date.now() });
         update();
       },
     });

@@ -168,7 +168,8 @@ export function createController({ room, services, notify, sendError, emote = ()
     const t = now();
     if (room.phase !== 'active') return;
     const waiting = new Set([...pending].filter(seat => t <= (room.round.games[seat]?.deadline ?? 0) + GUESS_GRACE_MS));
-    if (R.expire(room, t, waiting)) notify();
+    const expired = R.expire(room, t, waiting);
+    if (R.settleAbsent(room, t, waiting) || expired) notify();
   }
 
   return { dispatch, tick, view, settled: () => queue };

@@ -315,6 +315,23 @@ export function surrender(room, id) {
   settleIfAllDone(room);
 }
 
+// 別人都猜完了，只剩斷線的人：不讓大家乾等。給一小段時間重連，過了就當他這題結束（座位和分數保留）
+export const ABSENT_MS = 15_000;
+export function settleAbsent(room, now = Date.now(), skip = new Set()) {
+  if (room.phase !== 'active') return false;
+  const entries = Object.entries(room.round.games);
+  const waiting = entries.filter(([, g]) => g.status === 'active');
+  if (!waiting.length || waiting.length === entries.length) return false;
+  const absent = ([id]) => {
+    const p = findPlayer(room, id);
+    return !skip.has(id) && p && !p.online && now - (p.offlineAt ?? now) >= ABSENT_MS;
+  };
+  if (!waiting.every(absent)) return false;
+  for (const [id, g] of waiting) room.round.games[id] = { ...g, status: 'lost' };
+  settle(room);
+  return true;
+}
+
 // skip：答案已經送到、還在查資料的人先不算超時
 export function expire(room, now = Date.now(), skip = new Set()) {
   if (room.phase !== 'active') return false;
