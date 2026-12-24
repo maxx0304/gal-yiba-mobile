@@ -252,6 +252,16 @@ function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
   keepAwake();
 }
 
+// 手機叫出系統分享面板；沒有的話就複製網址
+async function shareRoom(url) {
+  if (navigator.share) {
+    try { return await navigator.share({ title: '旮一把', text: '來一起猜！', url }); }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); toast('房間連結已複製'); }
+  catch { prompt('長按複製房間連結', url); }
+}
+
 // ── 玩家 ──
 function startGuest(code, name) {
   let status = '連線中…', net;
@@ -438,7 +448,8 @@ function lobby(v) {
     const q = window.qrcode(0, 'M'); q.addData(url); q.make();
     invite = h('section.card.invite',
       h('img.qr', { src: q.createDataURL(5, 8), alt: '加入房間的 QR code' }),
-      h('div', h('small', '朋友用相機掃一下'), h('small', '或在首頁輸入'), h('strong.room-code', v.code)));
+      h('div', h('small', '朋友用相機掃一下'), h('small', '或在首頁輸入'), h('strong.room-code', v.code),
+        button('分享房間連結', () => shareRoom(url), { class: 'share' })));
   }
   const players = ctx.local ? null : h('section',
     h('h3', `到場 ${v.players.length} 人`),
@@ -719,6 +730,10 @@ wide.addEventListener?.('change', () => { if (view) { screenName = ''; redraw();
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 const host = store.get(sessionStorage, 'host');
 const guest = store.get(sessionStorage, 'guest');
+// 點分享連結進來：填過暱稱就直接進房間，沒填過先在首頁填一次
+const linked = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+const savedName = store.get(localStorage, 'name');
 if (host?.room) startHost({ name: host.name, mode: host.mode, saved: host.room, code: host.room.code });
 else if (guest?.code) startGuest(guest.code, guest.name);
+else if (linked.length === 5 && savedName) startGuest(linked, savedName);
 else home();
