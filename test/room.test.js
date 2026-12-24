@@ -91,6 +91,16 @@ describe('對局', () => {
     R.guess(room, host, wrong, T);
     expect(() => R.guess(room, host, wrong, T)).toThrow('猜過了');
   });
+  it('投降：自己不能再猜，全部結束就結算', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    R.surrender(room, host);
+    expect(room.phase).toBe('active');
+    expect(R.viewFor(room, host, T).game.status).toBe('gave_up');
+    expect(() => R.guess(room, host, wrong, T)).toThrow('結束');
+    R.surrender(room, guest);
+    expect(room.phase).toBe('round_result');
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);

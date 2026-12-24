@@ -484,7 +484,7 @@ function openPlayer(id) {
 
 // ── 觀戰：猜完的人可以切換看每個人的猜題畫面，即時更新 ──
 const watchable = v => (v.everyone ? v.players.filter(p => p.id !== v.you && v.everyone[p.id]) : []);
-const statusText = p => (!p.online ? '斷線' : { won: '猜中了', lost: '用完了' }[p.status] ?? `猜了 ${p.count} 次`);
+const statusText = p => (!p.online ? '斷線' : { won: '猜中了', lost: '用完了', gave_up: '投降了' }[p.status] ?? `猜了 ${p.count} 次`);
 
 function watch(id) {
   watching = id;
@@ -547,7 +547,7 @@ function openStandings() {
   openSheet('戰況', {
     render: () => {
       const v = view;
-      const word = { won: '猜中了', lost: '用完了' };
+      const word = { won: '猜中了', lost: '用完了', gave_up: '投降了' };
       return [
         h('h3', `這一題（先得 ${v.rules.targetScore} 分獲勝）`),
         h('ul.players', v.players.map(p => h('li',
@@ -601,8 +601,10 @@ function playing(v) {
     ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
     !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
-  ], mine ? [] : [
-    h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
+  ], mine ? [button('投降', () => {
+    if (confirm(ctx.local ? '投降並看答案？' : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
+  }, { class: 'link muted surrender' })] : [
+    h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
   ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);
 }

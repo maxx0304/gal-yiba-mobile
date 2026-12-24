@@ -262,6 +262,14 @@ export function guess(room, id, visualNovel, at = Date.now(), now = at) {
   settleIfAllDone(room);
 }
 
+// 投降：這一題不再猜，等其他人（單人直接看答案）
+export function surrender(room, id) {
+  const game = room.phase === 'active' ? room.round.games[id] : null;
+  if (game?.status !== 'active') return;
+  room.round.games[id] = { ...game, status: 'gave_up' };
+  settleIfAllDone(room);
+}
+
 // skip：答案已經送到、還在查資料的人先不算超時
 export function expire(room, now = Date.now(), skip = new Set()) {
   if (room.phase !== 'active') return false;
