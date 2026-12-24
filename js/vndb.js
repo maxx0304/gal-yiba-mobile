@@ -278,7 +278,7 @@ export const cleanDescription = text => (text || '')
   .replace(/\n{3,}/g, '\n\n').trim();
 
 // 查過的作品存在手機上一週，少打 API（VNDB 每個 IP 5 分鐘 200 次，同一個 Wi-Fi 共用）
-const STORE = 'vn-cache7', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
+const STORE = 'vn-cache8', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
 const readStore = () => { try { return JSON.parse(globalThis.localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 function remember(id, vn) {
   try {

@@ -122,8 +122,6 @@ export function chips(r) {
       const ok = r.status === 'exact' || hit.has(same(v));
       return chip(ok ? 'exact' : 'miss', formatValue(r.key, [v]), ok ? '✓' : '', `${name}：${formatValue(r.key, [v])}，${ok ? '相同' : '不對'}`);
     });
-    if (r.hint === 'more') list.push(chip('partial', '答案還有', '＋', `${name}：答案的項目更多`));
-    if (r.hint === 'fewer') list.push(chip('partial', '答案較少', '−', `${name}：答案的項目更少`));
     if (r.hint === 'same_family') list.push(chip('partial', '同集團', '≈', `${name}：同一集團的品牌`));
     return list;
   }

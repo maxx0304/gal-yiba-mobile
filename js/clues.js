@@ -4,7 +4,7 @@ import { voteTierThresholds } from './core/comparison.js';
 import { formatValue } from './format.js';
 
 const PLAYTIME = ['very_short', 'short', 'medium', 'long', 'very_long'];
-const NUMERIC = { age: { near: 2, step: 1, digits: 0 }, height: { near: 5, step: 1, digits: 0 }, appearances: { near: 2, step: 1, digits: 0 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.5, step: 0.01, digits: 2 }, releaseYear: { near: 5, step: 1, digits: 0 }, vndbRating: { near: 1, step: 0.01, digits: 2 }, bangumiRating: { near: 1, step: 0.1, digits: 1 } };
+const NUMERIC = { age: { near: 2, step: 1, digits: 0 }, height: { near: 5, step: 1, digits: 0 }, appearances: { near: 2, step: 1, digits: 0 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.3, step: 0.01, digits: 2 }, releaseYear: { near: 2, step: 1, digits: 0 }, vndbRating: { near: 0.3, step: 0.01, digits: 2 }, bangumiRating: { near: 0.3, step: 0.1, digits: 1 } };
 const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags', 'hair', 'eyes', 'traits']);
 const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount']);
 
@@ -13,7 +13,7 @@ const norm = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 // state: solved 已確定｜narrowed 有範圍或部分命中｜excluded 只知道不是什麼｜none 還沒線索
 // yes：已知的內容（一個一個的標籤）；no：確定沒有的
 const none = { state: 'none', yes: [], no: [] };
-// hint：部分推論（至少幾個、同集團），用黃色；yes 裡的都是確定的值才用綠色
+// hint：部分推論（同集團），用黃色；yes 裡的都是確定的值才用綠色
 const known = (state, ...yes) => ({ state, yes, no: [] });
 
 function numeric(key, list) {
@@ -62,12 +62,11 @@ function votes(key, list) {
 
 function sets(key, list) {
   const yes = new Map(), no = new Map();
-  let exact = null, more = 0, family = null;
+  let exact = null, family = null;
   for (const r of list) {
     if (r.status === 'exact') { exact = r.guessValue; continue; }
     const overlap = new Set((r.overlap ?? []).map(norm));
     for (const v of r.guessValue) (overlap.has(norm(v)) ? yes : no).set(norm(v), v);
-    if (r.hint === 'more') more = Math.max(more, overlap.size + 1);
     if (r.hint === 'same_family') family = r.guessValue;
   }
   const one = v => formatValue(key, [v]);
@@ -76,7 +75,6 @@ function sets(key, list) {
   const have = [...yes.values()].map(one);
   const hint = [];
   if (family) hint.push(`和${formatValue(key, family)}同集團`);
-  if (more > 1) hint.push(`至少 ${more} 個`);
   const not = [...no.values()].map(one);
   return { state: have.length || hint.length ? 'narrowed' : not.length ? 'excluded' : 'none', yes: have, hint, no: not };
 }

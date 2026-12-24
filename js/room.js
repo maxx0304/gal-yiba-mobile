@@ -151,6 +151,10 @@ export function startRound(room, answer, now = Date.now()) {
 
 // 原作只取三個標籤；這裡改用 styles.js 整理出的完整清單，全部列出、逐一判定
 const withAllTags = (prepared, vn) => (vn.allTags ? { ...prepared, tags: vn.allTags } : prepared);
+// 原作是年份 5 年、評分 1 分內算接近；熱門作品一半以上都落在裡面，看不出東西，所以收緊
+const NEAR = { releaseYear: 2, vndbRating: 0.3, bangumiRating: 0.3 };
+export const tighten = (r, answer) => (NEAR[r.key] && r.status !== 'unknown' && r.status !== 'exact'
+  ? { ...r, status: Math.abs(r.guessValue - answer[r.key]) <= NEAR[r.key] + 1e-9 ? 'partial' : 'miss' } : r);
 const tagResult = (guess, answer) => (guess?.length && answer ? compareList('tags', guess, answer) : { key: 'tags', status: 'unknown', guessValue: null });
 
 function submitCharacter(room, game, character, now) {
@@ -212,6 +216,7 @@ export function guess(room, id, visualNovel, now = Date.now()) {
   }
   const record = outcome.game.guesses.at(-1);
   if (!char) {
+    record.comparison = record.comparison.map(r => tighten(r, room.round.answer));
     record.displayTitle = visualNovel.displayTitle ?? record.displayTitle;
     record.cover = visualNovel.cover ?? null;
     record.cast = visualNovel.cast ?? [];

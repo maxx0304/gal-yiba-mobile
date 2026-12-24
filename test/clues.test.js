@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { clueFor } from '../js/clues.js';
 import { compareGuess } from '../js/core/comparison.js';
 import { demo } from './fixtures.js';
+import { tighten } from '../js/room.js';
 
 const keys = ['releaseYear', 'developer', 'heroineHairColor', 'vndbVoteCount', 'playtime', 'ageRating'];
 const answer = demo('v1', { releaseYear: 2007, developer: ['Key'], heroineHairColor: ['pink', 'blue'], vndbVoteCount: 3000, playtime: 'long', ageRating: 'all_ages' });
-const guess = patch => ({ comparison: compareGuess(demo('v9', patch), answer, keys) });
+const guess = patch => ({ comparison: compareGuess(demo('v9', patch), answer, keys).map(r => tighten(r, answer)) });
 
 describe('線索板', () => {
   it('沒猜過就沒有線索', () => expect(clueFor('releaseYear', []).state).toBe('none'));
   it('年份範圍取交集', () => {
-    expect(clueFor('releaseYear', [guess({ releaseYear: 2004 }), guess({ releaseYear: 2015 })])).toMatchObject({ state: 'narrowed', yes: ['2005 – 2009'] });
+    expect(clueFor('releaseYear', [guess({ releaseYear: 2005 }), guess({ releaseYear: 2012 })])).toMatchObject({ state: 'narrowed', yes: ['2006 – 2007'] });
+    expect(clueFor('releaseYear', [guess({ releaseYear: 2004 })]).yes).toEqual(['2007 以上']);
   });
   it('猜中就確定', () => expect(clueFor('releaseYear', [guess({ releaseYear: 2007 })])).toMatchObject({ state: 'solved', yes: ['2007'] }));
   it('髮色分出有的和沒有的', () => {

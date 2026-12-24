@@ -7,7 +7,7 @@ export const CHAR_KEYS = [
   'topRating', 'developer', 'traits',
 ];
 // 數值差在這個範圍內算接近
-export const CHAR_NEAR = { age: 2, height: 5, appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.5 };
+export const CHAR_NEAR = { age: 2, height: 5, appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
 const ROLES = ['main', 'primary', 'side', 'appears'];
 const ROLE_WORD = { main: '主角', primary: '主要角色', side: '配角', appears: '客串' };
 const SEX_WORD = { m: '男', f: '女', b: '兩性', n: '無性別' };

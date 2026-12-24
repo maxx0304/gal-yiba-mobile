@@ -43,6 +43,9 @@ const byTrust = (a, b) => (b.bgm >= 0 && b.vndb >= 0) - (a.bgm >= 0 && a.vndb >=
 // 角色屬性（女主屬性）要標得夠明確才算
 const isHeroine = name => /Heroine/.test(name ?? '');
 
+// 一半左右的熱門作品都有，線索價值低，排到最後
+const COMMON = new Set(['恋爱', '喜剧', '日常', '校园']);
+
 // 回傳一個清單：作品類型（劇情作、萌系…）排最前面，其餘跟在後面；沒有任何標籤資料回傳 null
 export function workTags(vndb = [], bangumi = []) {
   if (!vndb.length && !bangumi.length) return null;
@@ -68,5 +71,6 @@ export function workTags(vndb = [], bangumi = []) {
     topic(BGM_HEROINE[t.name] ?? normalizeRepresentativeTag({ name: t.name, spoilerLevel: 0, category: 'cont' })?.name, 'bgm', t.count ?? 0);
   }
   const sorted = map => [...map.values()].sort(byTrust).map(t => t.name);
-  return [...sorted(styles), ...sorted(topics)];
+  const rest = sorted(topics);
+  return [...sorted(styles), ...rest.filter(t => !COMMON.has(t)), ...rest.filter(t => COMMON.has(t))];
 }
