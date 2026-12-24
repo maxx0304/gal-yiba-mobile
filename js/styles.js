@@ -9,9 +9,16 @@ const STYLES = [
   ['泣系', ['g596'], ['催泪', '催泪弹', '泣系', '泣きゲー', '泣きゲ']],
   ['鬱系', ['g693'], ['致郁', '鬱ゲー', '郁系', '胃药', '胃痛']],
   ['燃系', [], ['燃', '燃系', '燃ゲー', '中二', '厨二']],
+  // 題材類型
+  ['奇幻', ['g2'], ['奇幻', '幻想']],
+  ['科幻', ['g105'], ['科幻', 'SF']],
+  ['戰鬥', ['g12'], ['战斗', '戰鬥', '动作']],
+  ['超能力', ['g6'], ['超能力', '异能']],
+  ['懸疑', ['g19'], ['悬疑', '懸疑']],
+  ['恐怖', ['g7'], ['恐怖', '惊悚', '猎奇']],
 ];
 // 已經由類型表示的題材，不重複列
-const COVERED = { 劇情作: '剧情', 泣系: '催泪', 鬱系: '致郁' };
+const COVERED = { 劇情作: ['剧情'], 泣系: ['催泪'], 鬱系: ['致郁'], 奇幻: ['奇幻'], 科幻: ['科幻'], 戰鬥: ['战斗', '动作'], 超能力: ['超能力'], 懸疑: ['悬疑'], 恐怖: ['恐怖'] };
 
 // 原作對照表沒有、熱門作品常見的 VNDB 標籤（不收性相關的）
 const EXTRA = {
@@ -61,7 +68,7 @@ export function workTags(vndb = [], bangumi = []) {
     for (const t of open) if (ids.includes(t.id)) add(styles, name, 'vndb', t.score);
     for (const t of bangumi) if (words.includes(t.name)) add(styles, name, 'bgm', t.count ?? 0);
   }
-  const skip = new Set([...styles.keys()].map(s => COVERED[s]));
+  const skip = new Set([...styles.keys()].flatMap(s => COVERED[s] ?? []));
   const topic = (name, side, value) => { if (name && !skip.has(name)) add(topics, name, side, value); };
   for (const t of open) {
     if (!EXTRA[t.id]) topic(normalizeRepresentativeTag(t)?.name, 'vndb', t.score);

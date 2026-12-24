@@ -107,9 +107,9 @@ describe('猜作品的標籤', () => {
     const tags = workTags([t('g147', 'Drama', 2.5), t('g142', 'Slice of Life Comedy', 2), t('g596', 'Nakige', 2.8, { category: 'tech' })]);
     expect(tags.filter(x => ['劇情作', '萌系', '泣系'].includes(x))).toEqual(['泣系', '劇情作', '萌系']);
   });
-  it('兩邊都有的排前面，再照標記人數', () => {
+  it('題材類型排最前面，裡面兩邊都有的優先', () => {
     expect(workTags([t('g2', 'Fantasy', 1.6), t('g105', 'Science Fiction', 3)], [{ name: '奇幻', count: 5 }, { name: '推理', count: 900 }]))
-      .toEqual(['奇幻', '推理', '科幻']);
+      .toEqual(['奇幻', '科幻', '推理']);
   });
   it('猜測卡照重要度列前 20 個，後面的猜中才出現', () => {
     const room = R.createRoom('ABCDE', 'solo');
