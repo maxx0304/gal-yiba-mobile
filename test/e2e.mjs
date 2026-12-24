@@ -56,7 +56,7 @@ async function searchSheet(page, query, id) {
   await page.locator('.sheet .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
   await page.locator(`.results button[data-id="${id}"]`).click();
 }
-const box = page => page.getByRole('searchbox', { name: '猜作品或角色' });
+const box = page => page.getByRole('searchbox', { name: '猜作品' });
 async function guess(page, query, id) {
   await box(page).fill(query);
   await page.locator('.drop .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
@@ -120,13 +120,7 @@ try {
   check(await a.locator('.drop .results button').first().locator('small').count() <= 1, '每列只有小圖、名稱和一行副名稱');
   await a.waitForTimeout(2500);
   await shot(a, '03-search');
-  await a.locator('.guessbar button[data-kind="char"]').click();
-  await box(a).fill('真紅');
-  await a.locator('.drop .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
-  await a.locator('.drop .results button img.thumb').first().waitFor();
-  check((await a.locator('.drop .results button').first().textContent()).includes('《'), '打角色名即時列出立繪與出自哪部');
-  await a.waitForTimeout(2500);
-  await shot(a, '03b-characters');
+  check(await a.locator('.guessbar .seg').count() === 0, '猜作品模式只搜作品');
   // 模擬鍵盤彈出（畫面變矮）
   const full = a.viewportSize();
   await a.setViewportSize({ width: full.width, height: 360 });
@@ -137,7 +131,6 @@ try {
   }), '畫面變矮時倒數、輸入框、下拉清單都還在畫面裡');
   await shot(a, '03c-keyboard');
   await a.setViewportSize(full);
-  await a.locator('.guessbar button[data-kind="work"]').click();
   await a.locator('.tabs').click({ position: { x: 2, y: 2 } });
   await box(a).fill('');
   await guess(a, NAMES[wrong[0]], wrong[0]);
@@ -321,6 +314,43 @@ try {
   await noOverflow(solo, '練習畫面');
   await solo.emulateMedia({ colorScheme: 'dark' });
   await shot(solo, '13-dark');
+  // ── 猜角色 ──
+  const chr = await phone('角色');
+  await tap(chr, '一個人練習');
+  await chr.locator('.seg button[data-value="char"]').click();
+  await addWorks(chr);
+  await tap(chr, '開始');
+  await chr.locator('#timer').waitFor({ timeout: 90_000 });
+  const target = await chr.evaluate(() => JSON.parse(sessionStorage.getItem('host')).room.round.answer);
+  check(/^c\d+$/.test(target.id), '猜角色：答案是一個角色');
+  const cbox = chr.getByRole('searchbox', { name: '猜角色' });
+  await chr.locator('.guessbar button[data-kind="work"]').click();
+  await cbox.fill('CLANNAD');
+  await chr.locator('.drop button[data-id="v4"]').click();
+  await chr.locator('.drop-head').waitFor();
+  await chr.locator('.drop .results button[data-id^="c"] img').first().waitFor();
+  check(true, '猜角色：搜作品、點作品列出裡面的角色');
+  await chr.waitForTimeout(2000);
+  await shot(chr, '16-work-characters');
+  await chr.getByRole('button', { name: '‹ 回搜尋結果' }).click();
+  await chr.locator('.drop button[data-id="v4"]').click();
+  const pickId = await chr.locator('.drop .results button[data-id^="c"]').evaluateAll((els, t) => els.map(e => e.dataset.id).find(id => id !== t), target.id);
+  await chr.locator(`.drop button[data-id="${pickId}"]`).click();
+  await chr.locator('main > article.guess').first().waitFor({ timeout: 60_000 });
+  check(await chr.locator('main > article.guess .val').count() >= 8, '猜角色：猜一次出現角色線索卡');
+  await chr.waitForTimeout(2000);
+  await shot(chr, '17-char-card', true);
+  await tap(chr, '線索整理');
+  await chr.locator('.board dt').first().waitFor();
+  await shot(chr, '18-char-board', true);
+  await tap(chr, '猜測紀錄');
+  await chr.locator('.guessbar button[data-kind="char"]').click();
+  await cbox.fill(target.displayTitle);
+  await chr.locator(`.drop button[data-id="${target.id}"]`).click();
+  await see(chr, '你猜中了！');
+  check((await chr.locator('.answer h2').textContent()) === target.displayTitle, '猜角色：打角色名直接猜中，公布角色');
+  await chr.waitForTimeout(2000);
+  await shot(chr, '19-char-answer');
   check(errors.length === 0, `沒有 JavaScript 錯誤 ${errors.join(' | ')}`);
 } catch (e) {
   console.error(e.message);

@@ -95,15 +95,19 @@ const ROWS = [
   ['評分', ['vndbRating', 'bangumiRating']], ['人氣票數', ['vndbVoteCount', 'bangumiVoteCount']],
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
+  // 猜角色
+  ['性別身分', ['sex', 'role']], ['髮色', ['hair']], ['瞳色', ['eyes']], ['年齡身高', ['age', 'height']],
+  ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], ['作品人氣', ['popularity']],
+  ['聲優', ['voice']], ['特徵', ['traits']],
 ];
 // 票數只比級距，直接寫級距，不寫實際數字
 function tierText(key, value) {
-  const t = voteTierThresholds[key];
+  const t = voteTierThresholds[key] ?? voteTierThresholds.vndbVoteCount;
   const i = t.filter(n => value >= n).length;
   const n = x => x.toLocaleString('zh-TW');
   return i === t.length ? `${n(t[i - 1])} 票以上` : `${n(i ? t[i - 1] : 0)}–${n(t[i] - 1)} 票`;
 }
-const SOURCE = { vndbRating: 'VNDB ', bangumiRating: 'BGM ', vndbVoteCount: 'VNDB ', bangumiVoteCount: 'BGM ' };
+const SOURCE = { vndbRating: 'VNDB ', bangumiRating: 'BGM ', vndbVoteCount: 'VNDB ', bangumiVoteCount: 'BGM ', debutYear: '初 ', latestYear: '新 ' };
 const same = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 
 const chip = (status, text, mark, label) => h(`span.val.${status}`, { 'aria-label': label }, text, mark ? h('b', { 'aria-hidden': 'true' }, mark) : null);
@@ -130,11 +134,12 @@ export function chips(r) {
 }
 
 export function guessCard(g, { cast = true } = {}) {
+  cast &&= g.kind !== 'char';
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',
     h('header', cover(g.cover, g.displayTitle),
-      h('div', h('b', g.displayTitle), h('small', `第 ${g.guessNumber} 次`)),
-      g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : '同系列')),
+      h('div', h('b', g.displayTitle), h('small', `第 ${g.guessNumber} 次${g.work ? `，《${g.work}》` : ''}`)),
+      g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : g.kind === 'char' ? '同作品' : '同系列')),
     cast ? castRow(g.cast) : null,
     h('dl.facts', ROWS.map(([label, keys]) => {
       const present = keys.filter(k => byKey.has(k));

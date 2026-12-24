@@ -3,6 +3,7 @@ import * as R from './room.js';
 import { createController } from './host.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
 import { pickAnswerId, fetchVisualNovel } from './vndb.js';
+import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
@@ -16,7 +17,7 @@ const store = {
 const pid = store.get(sessionStorage, 'pid') || newCode() + newCode() + newCode();
 store.set(sessionStorage, 'pid', pid);
 
-const services = { pickAnswerId, fetchVisualNovel };
+const services = { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
 let deadline = 0;                 // 用自己手機的時鐘倒數
 let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '', watchTab = 'guess';
@@ -58,7 +59,8 @@ const credit = () => {
 function howTo() {
   openSheet('怎麼玩', {
     render: () => [
-      h('p', '系統藏了一部視覺小說。你隨便猜一部，就會知道它和答案哪裡一樣、哪裡不一樣。8 次內猜中就贏。'),
+      h('p', '系統藏了一部視覺小說（猜作品）或一個角色（猜角色），房主開房時選。你隨便猜一個，就會知道它和答案哪裡一樣、哪裡不一樣。8 次內猜中就贏。'),
+      h('p', '猜角色時可以直接打角色名，或切到「搜作品」，點作品挑裡面的角色。'),
       h('ul.legend',
         h('li', h('span.val.exact', '2009 ✓'), '和答案一樣'),
         h('li', h('span.val.partial', '2009 ↑'), '接近，答案更晚／更高'),
@@ -74,7 +76,7 @@ function howTo() {
       h('ul.points',
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
         h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
-        h('li', '沒猜中但猜到同系列作品：1 分')),
+        h('li', '沒猜中但猜到同系列作品（猜角色是同作品的角色）：1 分')),
       h('p', '房主的手機就是伺服器，螢幕要一直開著。'),
       credit(),
     ],
@@ -341,6 +343,8 @@ function lobby(v) {
   const extras = [v.custom.length ? `指定 ${v.custom.length} 部` : '', p.allAgesOnly ? '全年齡' : '',
     p.includeOtome ? '含乙女' : '', p.includeChina ? '含中國' : '', p.includeWest ? '含歐美' : ''].filter(Boolean).join('、');
   const pool = h('section', h('h3', '出什麼題'),
+    ctx.host ? choices([['work', '猜作品'], ['char', '猜角色']], rules.subject ?? 'work', subject => ctx.send({ type: 'setRules', patch: { subject } }))
+      : h('p.lead', rules.subject === 'char' ? '這一場：猜角色' : '這一場：猜作品'),
     v.custom.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
     button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
 
@@ -412,6 +416,7 @@ function playTop(v) {
   if (top?.key !== key) {
     top?.bar.destroy();
     const bar = guessBar({
+      subject: v.rules.subject,
       mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
       pick: item => ctx.send({ type: 'guess', id: item.id }),
     });
@@ -456,7 +461,9 @@ function playing(v) {
       h('small', `剩 ${left} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`)),
     ctx.local ? null : button('戰況', openStandings, { class: 'standings' }),
     button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }));
-  const start = !guesses.length && mine ? h('p.lead', '在上面輸入作品或角色名，隨便猜一部，線索就會出現在這裡。') : null;
+  const start = !guesses.length && mine ? h('p.lead', v.rules.subject === 'char'
+    ? '在上面輸入角色名（或搜作品挑角色），隨便猜一個，線索就會出現在這裡。'
+    : '在上面輸入作品名，隨便猜一部，線索就會出現在這裡。') : null;
   if (seenGuess.split(':')[1] !== String(v.round.number)) tab = 'guess';
   // 新卡片出現時回到「猜」分頁並捲回頂端
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
@@ -484,7 +491,7 @@ function playing(v) {
 function myGain(v) {
   const g = v.history.at(-1)?.number === v.round.number ? v.history.at(-1).gains[v.you] : null;
   if (!g) return '你這題 0 分';
-  const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && '猜到同系列 1'].filter(Boolean);
+  const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && (v.rules.subject === 'char' ? '猜到同作品角色 1' : '猜到同系列 1')].filter(Boolean);
   return `你這題 +${g.points}（${parts.join('、')}）`;
 }
 function standing(v) {
@@ -514,14 +521,15 @@ function result(v) {
     a ? h('section.answer',
       cover(a.cover, a.displayTitle, 'big'),
       h('div', h('h2', a.displayTitle), a.originalTitle !== a.displayTitle ? h('p.hint', a.originalTitle) : null)) : null,
+    a?.works?.length ? h('p.hint.center', `出自《${a.works[0]}》`) : null,
     a ? castRow(a.cast) : null,
     competitive ? h('details', { 'data-id': 'score' }, h('summary', '記分板', h('small', standing(v))), scoreboard(v.players, v.history, v.you)) : null,
     a ? h('details', { 'data-id': 'fields' }, h('summary', '答案的資料'), h('dl', keys.map(k => [h('dt', LABELS[k]), h('dd', formatValue(k, a[k]))])),
-      h('a', { href: `https://vndb.org/${a.id}`, target: '_blank', rel: 'noopener' }, '在 VNDB 看這部')) : null,
+      h('a', { href: `https://vndb.org/${a.id}`, target: '_blank', rel: 'noopener' }, a.works ? '在 VNDB 看這個角色' : '在 VNDB 看這部')) : null,
     summary ? h('details', { 'data-id': 'story' }, h('summary', `作品介紹（可能有雷${a.summaryLang === 'zh' ? '' : '，英文'}）`), h('p.story', summary),
       summary.length < a.summary.length ? h('details', h('summary', '看全文（劇透風險較高）'), h('p.story', a.summary)) : null) : null,
     v.everyone ? h('section', h('h3', '大家猜的順序（點名字看細節）'), orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer))
-      : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 部`), [...guesses].reverse().map(g => guessCard(g))) : null,
+      : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 次`), [...guesses].reverse().map(g => guessCard(g))) : null,
   ], !ctx.host
     ? h('p.hint.center', done ? '等房主開下一場' : '等房主按下一題')
     : [done || ctx.local ? null : button('結束這一場', () => { if (confirm('結束這一場？記分板會保留到下一場開始。')) ctx.send({ type: 'lobby' }); }, { class: 'link' }),

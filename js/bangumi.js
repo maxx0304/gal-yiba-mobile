@@ -50,11 +50,23 @@ export async function bangumiInfo(name, aliases = [], year = null) {
   if (!match && loose && loose !== name) match = matchSubject(name, aliases, year, await search(loose));
   if (!match) return null;
   return {
+    tags: await subjectTags(match.id),
     rating: match.rating?.total ? match.rating.score : null,
     votes: match.rating?.total || null,
     nameZh: decode(match.name_cn) || null,
     summary: summaryOf(match.summary),
   };
+}
+
+// 使用者標籤。未登入查不到成人向條目，那些作品就只靠 VNDB 的標籤
+export async function subjectTags(id) {
+  if (!id) return [];
+  try {
+    const res = await bgm.fetch(`https://api.bgm.tv/v0/subjects/${id}`, { signal: AbortSignal.timeout(8000) });
+    return res.ok ? ((await res.json()).tags || []).slice(0, 30).map(t => ({ name: decode(t.name), count: t.count })) : [];
+  } catch {
+    return [];
+  }
 }
 
 // 中文譯名反查日文原名

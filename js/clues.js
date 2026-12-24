@@ -4,9 +4,9 @@ import { voteTierThresholds } from './core/comparison.js';
 import { formatValue } from './format.js';
 
 const PLAYTIME = ['very_short', 'short', 'medium', 'long', 'very_long'];
-const NUMERIC = { releaseYear: { near: 5, step: 1, digits: 0 }, vndbRating: { near: 1, step: 0.01, digits: 2 }, bangumiRating: { near: 1, step: 0.1, digits: 1 } };
-const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags']);
-const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount']);
+const NUMERIC = { age: { near: 2, step: 1, digits: 0 }, height: { near: 5, step: 1, digits: 0 }, appearances: { near: 2, step: 1, digits: 0 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.5, step: 0.01, digits: 2 }, releaseYear: { near: 5, step: 1, digits: 0 }, vndbRating: { near: 1, step: 0.01, digits: 2 }, bangumiRating: { near: 1, step: 0.1, digits: 1 } };
+const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags', 'hair', 'eyes', 'voice', 'traits']);
+const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount', 'popularity']);
 
 const norm = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 
@@ -50,7 +50,7 @@ function ladder(size, list, indexOf, label) {
 }
 
 function votes(key, list) {
-  const t = voteTierThresholds[key];
+  const t = voteTierThresholds[key] ?? voteTierThresholds.vndbVoteCount;
   const tier = v => t.filter(n => v >= n).length;
   const from = i => (i === 0 ? 0 : t[i - 1]);
   const n = x => x.toLocaleString('zh-TW');

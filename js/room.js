@@ -4,6 +4,9 @@
 import { defaultGameRules, comparisonKeys } from './core/domain.js';
 import { roundScores, END_BASE } from './scoring.js';
 import { createGameSessionForAnswer, submitGuess, visualNovelForRules, fameTierPoolSizes } from './core/game.js';
+import { compareField } from './core/comparison.js';
+import { defaultComparisonKeys } from './core/domain.js';
+import { CHAR_KEYS, characterGuess } from './character.js';
 
 export const CAPACITY = { solo: 1, race: 10 };
 export const CUSTOM_MAX = 60;
@@ -14,12 +17,14 @@ export const TARGET_MAX = 100;
 export const TARGET_STEP = 5;
 // 有人猜中之後：continue＝其他人繼續猜（猜中的都得分），end＝這一題直接結束
 export const AFTER_HIT = ['continue', 'end'];
+// 猜作品或猜角色
+export const SUBJECTS = ['work', 'char'];
 
 const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, afterHit: 'continue', targetScore: 20 },
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, subject: 'work', afterHit: 'continue', targetScore: 20 },
     custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
@@ -83,6 +88,10 @@ export function setRules(room, patch) {
   if (TIME_OPTIONS.includes(patch.roundTimeSeconds)) room.rules.roundTimeSeconds = patch.roundTimeSeconds;
   if (Number.isInteger(patch.targetScore) && patch.targetScore >= TARGET_MIN && patch.targetScore <= TARGET_MAX) room.rules.targetScore = patch.targetScore;
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
+  if (SUBJECTS.includes(patch.subject)) {
+    room.rules.subject = patch.subject;
+    room.rules.comparisonKeys = [...(patch.subject === 'char' ? CHAR_KEYS : defaultComparisonKeys)];
+  }
 }
 
 // 出題範圍：房內每個人都能改
@@ -127,14 +136,29 @@ export function startMatch(room, answer, now = Date.now()) {
 }
 
 export function startRound(room, answer, now = Date.now()) {
-  const prepared = visualNovelForRules(answer, room.rules);
-  const base = createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
+  const char = room.rules.subject === 'char';
+  const prepared = char ? clone(answer) : withStyles(visualNovelForRules(answer, room.rules), answer);
+  const base = char ? { id: `char-${now}`, status: 'active', guesses: [] }
+    : createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
   const games = {};
   for (const p of room.players) if (p.online) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [] };
   room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], deadline: now + room.rules.roundTimeSeconds * 1000 };
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
+}
+
+// 猜作品的標籤用 styles.js 整理出來的那一份（原作只取三個）
+const withStyles = (prepared, vn) => (vn.styleTags ? { ...prepared, tags: vn.styleTags } : prepared);
+
+function submitCharacter(room, game, character, now) {
+  if (game.status !== 'active') return { ok: false, error: 'GAME_FINISHED', game };
+  if (now > room.round.deadline) return { ok: false, error: 'GAME_EXPIRED', game };
+  if (game.guesses.some(g => g.visualNovelId === character.id)) return { ok: false, error: 'DUPLICATE_GUESS', game };
+  const record = characterGuess(character, room.round.answer, game.guesses.length + 1, room.rules.comparisonKeys);
+  const guesses = [...game.guesses, record];
+  const status = record.titleStatus === 'exact' ? 'won' : guesses.length >= room.rules.maxGuesses ? 'lost' : 'active';
+  return { ok: true, game: { ...game, guesses, status } };
 }
 
 function resetScores(room) {
@@ -176,7 +200,8 @@ export function guess(room, id, visualNovel, now = Date.now()) {
   if (room.phase !== 'active') throw new Error('這一題已經結束');
   const game = room.round.games[id];
   if (!game) throw new Error('你不在這一題裡');
-  const outcome = submitGuess(game, visualNovel, new Date(now));
+  const char = room.rules.subject === 'char';
+  const outcome = char ? submitCharacter(room, game, visualNovel, now) : submitGuess(game, visualNovel, new Date(now));
   room.round.games[id] = outcome.game;
   if (!outcome.ok) {
     if (outcome.error === 'DUPLICATE_GUESS') throw new Error('這部猜過了');
@@ -184,9 +209,15 @@ export function guess(room, id, visualNovel, now = Date.now()) {
     return expire(room, now);
   }
   const record = outcome.game.guesses.at(-1);
-  record.displayTitle = visualNovel.displayTitle ?? record.displayTitle;
-  record.cover = visualNovel.cover ?? null;
-  record.cast = visualNovel.cast ?? [];
+  if (!char) {
+    record.displayTitle = visualNovel.displayTitle ?? record.displayTitle;
+    record.cover = visualNovel.cover ?? null;
+    record.cast = visualNovel.cast ?? [];
+    if (visualNovel.styleTags && room.round.answer.tags) {
+      const tags = compareField('tags', { tags: visualNovel.styleTags }, room.round.answer);
+      record.comparison = record.comparison.map(r => (r.key === 'tags' ? tags : r));
+    }
+  }
   if (outcome.game.status === 'won') {
     room.round.solvers.push(id);
     room.winnerId = room.round.solvers[0];
@@ -218,6 +249,7 @@ export function toLobby(room) {
 
 const ANSWER_FIELDS = ['id', 'title', 'displayTitle', 'originalTitle', 'cover', 'coverLarge', 'summary', 'summaryLang', 'cast',
   ...comparisonKeys];
+const CHAR_ANSWER_FIELDS = ['id', 'displayTitle', 'originalTitle', 'cover', 'works', ...CHAR_KEYS];
 
 // 大家猜了什麼：公布答案後給所有人（順序表）；這一題自己已經結束（猜中或次數用完）的人可以進觀戰。
 // 還在猜的人拿不到。
@@ -247,7 +279,7 @@ export function viewFor(room, id, now = Date.now()) {
     round: room.round && {
       number: room.round.number,
       remainingMs: Math.max(0, room.round.deadline - now),
-      answer: reveal ? Object.fromEntries(ANSWER_FIELDS.map(k => [k, room.round.answer[k] ?? null])) : null,
+      answer: reveal ? Object.fromEntries((room.rules.subject === 'char' ? CHAR_ANSWER_FIELDS : ANSWER_FIELDS).map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,
     everyone: sharedGuesses(room, id, reveal),

@@ -272,3 +272,7 @@ details .board-scroll { border:0; }
 .tabs .who-tabs { padding-bottom:6px; }
 .pager { display:flex; gap:8px; }
 .pager button { flex:1; min-height:50px; }
+
+.drop-head { display:flex; align-items:center; gap:6px; position:sticky; top:0; background:var(--surface); z-index:1; }
+.drop-head b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lobby section > .seg + .seg { margin-top:6px; }

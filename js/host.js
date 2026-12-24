@@ -5,14 +5,30 @@ import { fameTierPoolSizes } from './core/game.js';
 const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby']);
 const GUESS_GRACE_MS = 20_000;
 
-// services: { pickAnswerId, fetchVisualNovel }
+// services: { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter }
 export function createController({ room, services, notify, sendError, now = Date.now }) {
   const pending = new Set(); // 正在查資料的座位
   let busy = false, queue = Promise.resolve();
 
   const view = id => ({ ...R.viewFor(room, id, now()), busy, pending: pending.has(id) });
 
+  const chars = () => room.rules.subject === 'char';
+
+  // 猜角色：先抽一部作品，再從它的主要角色裡抽一個
+  async function drawCharacter() {
+    const size = fameTierPoolSizes[room.rules.pool.fameTier];
+    const tried = [];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const work = await services.pickAnswerId(room.rules.pool, size, room.custom, tried);
+      tried.unshift(work);
+      const id = await services.pickCharacter(work, room.recent);
+      if (id) return services.fetchCharacter(id);
+    }
+    throw new Error('抽不到合適的角色，換個出題範圍再試');
+  }
+
   async function drawAnswer() {
+    if (chars()) return drawCharacter();
     const exclude = room.recent;
     const keys = room.rules.comparisonKeys;
     for (let attempt = 0; ; attempt++) {
@@ -40,11 +56,11 @@ export function createController({ room, services, notify, sendError, now = Date
     const round = room.round;
     if (room.phase !== 'active' || round?.games[seat]?.status !== 'active') return sendError(seat, '現在不能猜');
     if (pending.has(seat)) return sendError(seat, '上一個答案還在處理');
-    if (!/^v\d+$/.test(vnId)) return;
-    if (round.games[seat].guesses.some(g => g.visualNovelId === vnId)) return sendError(seat, '這部猜過了');
+    if (!(chars() ? /^c\d+$/ : /^v\d+$/).test(vnId)) return;
+    if (round.games[seat].guesses.some(g => g.visualNovelId === vnId)) return sendError(seat, chars() ? '這個角色猜過了' : '這部猜過了');
     pending.add(seat);
     const received = now();
-    const loading = services.fetchVisualNovel(vnId);
+    const loading = chars() ? services.fetchCharacter(vnId) : services.fetchVisualNovel(vnId);
     loading.catch(() => {});
     notify();
     // 依收到的順序判定，先送出的人先算

@@ -5,7 +5,9 @@ export const LABELS = {
   developer: '開發商', publisher: '發行商', scenarioWriter: '劇本家', heroineHairColor: '女主髮色',
   releaseYear: '發售年份', playtime: '遊戲長度', vndbRating: 'VNDB 評分', bangumiRating: 'Bangumi 評分',
   vndbVoteCount: 'VNDB 人氣', bangumiVoteCount: 'Bangumi 人氣', animeAdaptation: '動畫化',
-  ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '主要標籤',
+  ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '類型與題材',
+  sex: '性別', role: '身分', hair: '髮色', eyes: '瞳色', age: '年齡', height: '身高', appearances: '登場作品數',
+  debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', popularity: '作品人氣', voice: '聲優', traits: '角色特徵',
 };
 const WORDS = {
   very_short: '極短', short: '短篇', medium: '中篇', long: '長篇', very_long: '超長篇',
@@ -32,6 +34,11 @@ export function formatValue(key, value) {
     return value.map(v => (key === 'heroineHairColor' ? WORDS[v] ?? v : v)).join('、');
   }
   if (typeof value === 'number') {
+    if (key === 'popularity') return `${value.toLocaleString('zh-TW')} 票`;
+    if (key === 'topRating') return value.toFixed(2);
+    if (key === 'age') return `${value} 歲`;
+    if (key === 'height') return `${value} cm`;
+    if (key === 'appearances') return `${value} 部`;
     if (key === 'vndbVoteCount' || key === 'bangumiVoteCount') return `${value.toLocaleString('zh-TW')} 票`;
     if (key === 'vndbRating') return value.toFixed(2);
     if (key === 'bangumiRating') return value.toFixed(1);

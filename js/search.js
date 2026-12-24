@@ -1,8 +1,9 @@
 // 邊打邊出結果、附小圖、往下捲動繼續載入。猜題用頁面上的輸入列，指定作品用全螢幕面板。
-// 「搜角色」列出立繪與出自哪部，點了就是選那部作品
+// 「搜角色」列出立繪與出自哪部
 import { h, button, cover } from './ui.js';
 import { searchList, searchCharacters } from './vndb.js';
 import { openSheet } from './sheet.js';
+import { workCharacters } from './character.js';
 
 // 注音還沒選字時不要拿符號去查
 const BOPOMOFO = /[\u3105-\u312f\u02c7\u02ca\u02cb\u02d9]+/g;
@@ -25,7 +26,10 @@ function finder(opts) {
   const list = h('ul.results');
   const tail = h('p.hint.center');
   const text = () => opts.input.value.replace(BOPOMOFO, '').trim();
-  const make = item => row(item, opts.mark?.(item.id), opts.toggle, () => opts.pick(item));
+  const make = raw => {
+    const item = opts.map?.(raw) ?? raw;
+    return row(item, opts.mark?.(item.id), opts.toggle, () => opts.pick(item));
+  };
   const draw = () => { list.replaceChildren(...results.map(make)); opts.changed?.(); };
   const source = p => (opts.kind() === 'char' ? searchCharacters(query) : searchList(query, p));
 
@@ -89,8 +93,8 @@ function finder(opts) {
   };
 }
 
-function kindButtons(current, pick) {
-  const tabs = ['work', 'char'].map(value => button(value === 'work' ? '搜作品' : '搜角色', () => pick(value), { 'data-kind': value }));
+function kindButtons(current, pick, order = ['work', 'char']) {
+  const tabs = order.map(value => button(value === 'work' ? '搜作品' : '搜角色', () => pick(value), { 'data-kind': value }));
   const paint = () => tabs.forEach(b => b.classList.toggle('on', b.dataset.kind === current()));
   paint();
   return { el: h('div.seg', tabs), paint };
@@ -119,11 +123,16 @@ export function openSearch(opts) {
 }
 
 // 猜題輸入列：放在對局畫面上，打字就在下方出現下拉清單，點一下就猜。
-// 房間更新時這個元素留在原地，打到一半不會被打斷。opts: { pick(item), mark(id) }
+// 房間更新時這個元素留在原地，打到一半不會被打斷。
+// 猜作品只搜作品；猜角色可以直接搜角色，或搜作品、點一部列出它的角色。
+// opts: { subject: 'work'|'char', pick(item), mark(id) }
 export function guessBar(opts) {
-  let kind = 'work', open = false;
-  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': '猜作品或角色' });
+  const chars = opts.subject === 'char';
+  let kind = chars ? 'char' : 'work', open = false, work = null, seq = 0;
+  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', 'aria-label': chars ? '猜角色' : '猜作品' });
   const drop = h('div.drop', { hidden: true });
+  const panel = h('div', { hidden: true });
+  const searched = h('div');
   const fit = () => {
     if (drop.hidden) return;
     const view = window.visualViewport;
@@ -131,35 +140,70 @@ export function guessBar(opts) {
     drop.style.maxHeight = `${Math.max(120, bottom - drop.getBoundingClientRect().top - 8)}px`;
   };
   const show = () => {
-    drop.hidden = !open || !input.value.replace(BOPOMOFO, '').trim();
+    if (!work) panel.replaceChildren();
+    drop.hidden = !open || (!work && !input.value.replace(BOPOMOFO, '').trim());
+    panel.hidden = !work;
+    searched.hidden = !!work;
     fit();
   };
   const close = () => { open = false; show(); };
+  const choose = item => { input.value = ''; work = null; seq++; close(); found.load(); input.blur(); opts.pick(item); };
+
+  // 點了一部作品：列出它的角色
+  async function openWork(item) {
+    work = item;
+    const mine = ++seq;
+    input.blur();
+    const back = button('‹ 回搜尋結果', () => { work = null; seq++; show(); }, { class: 'link' });
+    const list = h('ul.results');
+    const note = h('p.hint', { role: 'status' }, '載入角色中…');
+    panel.replaceChildren(h('div.drop-head', back, h('b', item.title)), note, list);
+    drop.scrollTop = 0;
+    show();
+    try {
+      const rows = await workCharacters(item.id);
+      if (mine !== seq) return;
+      note.textContent = rows.length ? '點角色就猜' : '這部作品沒有角色資料';
+      list.replaceChildren(...rows.map(c => row(c, opts.mark(c.id), false, () => choose(c))));
+    } catch (e) {
+      if (mine !== seq) return;
+      note.textContent = e.message;
+    }
+    fit();
+  }
+
   const found = finder({
-    ...opts, input, box: drop, kind: () => kind, changed: fit,
-    pick: item => { input.value = ''; close(); found.load(); input.blur(); opts.pick(item); },
+    input, box: drop, kind: () => kind, changed: fit,
+    mark: chars ? id => (kind === 'char' ? opts.mark(id) : null) : opts.mark,
+    pick: item => (!chars ? choose(item) : kind === 'work' ? openWork(item) : choose(item)),
+    // 猜角色時，搜到的角色用角色編號
+    map: item => (chars && item.key ? { ...item, id: item.key } : item),
   });
-  const tabs = kindButtons(() => kind, value => {
+  const hint = () => { input.placeholder = kind === 'work' ? (chars ? '輸入作品名，再選角色' : '輸入作品名') : '輸入角色名'; };
+  const tabs = chars ? kindButtons(() => kind, value => {
     kind = value;
+    work = null; seq++;
     tabs.paint();
     hint();
     open = true;
     found.load();
     show();
     input.focus();
-  });
-  const hint = () => { input.placeholder = kind === 'work' ? '輸入作品名' : '輸入角色名'; };
+  }, ['char', 'work']) : null;
   hint();
-  input.oninput = () => { open = true; show(); found.later(); };
+  input.oninput = () => { open = true; work = null; seq++; show(); found.later(); };
   input.onfocus = () => { open = true; show(); };
   input.onkeydown = e => { if (e.key === 'Escape') close(); };
-  drop.append(...found.nodes);
-  drop.onscroll = found.loadMore;
+  searched.append(...found.nodes);
+  drop.append(searched, panel);
+  drop.onscroll = () => { if (!work) found.loadMore(); };
   // 點清單和切換鈕時讓鍵盤留著
-  drop.onmousedown = tabs.el.onmousedown = e => e.preventDefault();
+  drop.onmousedown = e => e.preventDefault();
+  if (tabs) tabs.el.onmousedown = e => e.preventDefault();
 
-  const el = h('form.guessbar', { onsubmit: e => { e.preventDefault(); open = true; found.load(); show(); } }, input, tabs.el, drop);
-  const outside = e => { if (!el.contains(e.target)) close(); };
+  const el = h('form.guessbar', { onsubmit: e => { e.preventDefault(); open = true; work = null; found.load(); show(); } }, input, tabs?.el, drop);
+  // 點清單裡會消失的按鈕時，事件目標已經不在畫面上，不能當成點到外面
+  const outside = e => { if (!e.composedPath().includes(el)) close(); };
   document.addEventListener('pointerdown', outside);
   window.visualViewport?.addEventListener('resize', fit);
   window.visualViewport?.addEventListener('scroll', fit);
@@ -169,11 +213,12 @@ export function guessBar(opts) {
     // 查資料時暫停輸入
     update(pending) {
       input.disabled = pending;
-      tabs.el.querySelectorAll('button').forEach(b => { b.disabled = pending; });
+      tabs?.el.querySelectorAll('button').forEach(b => { b.disabled = pending; });
       if (pending) { close(); input.placeholder = '查資料中…'; } else hint();
     },
     destroy() {
       found.stop();
+      seq++;
       document.removeEventListener('pointerdown', outside);
       window.visualViewport?.removeEventListener('resize', fit);
       window.visualViewport?.removeEventListener('scroll', fit);
