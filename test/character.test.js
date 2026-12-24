@@ -18,7 +18,7 @@ const raw = (id, patch = {}) => ({
 describe('角色資料', () => {
   const c = toCharacter(raw('c1', { vns: [vn('v1'), vn('v1'), vn('v2', { released: '2020-01-01', votecount: 10, rating: 80 }), vn('v3', { spoiler: 1 })] }), [{ original: '遥 そら' }]);
   it('只用非劇透、非性相關的特徵，翻成中文', () => {
-    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], developer: ['Yuzusoft'], traits: ['遥 そら', '馬尾', '巫女', '溫柔'] });
+    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], developer: ['Yuzusoft'], traits: ['遥 そら', '17 歲', '155 cm', '馬尾', '巫女', '溫柔'] });
   });
   it('登場作品不重複、不含劇透登場', () => {
     expect(c).toMatchObject({ appearances: 2, debutYear: 2016, latestYear: 2020, topRating: 8, workIds: ['v1', 'v2'] });
@@ -26,14 +26,13 @@ describe('角色資料', () => {
   it('比較：數值接近與方向、清單部分命中', () => {
     const answer = toCharacter(raw('c2', { age: 18, height: 170, traits: [trait('White', 'Hair'), trait('Miko', 'Role'), trait('Maid', 'Role')] }));
     const r = Object.fromEntries(compareCharacter(c, answer).map(x => [x.key, x]));
-    expect(r.age).toMatchObject({ status: 'partial', direction: 'higher' });
-    expect(r.height).toMatchObject({ status: 'miss', direction: 'higher' });
+    expect(r.age).toBeUndefined();
     expect(r.hair.status).toBe('exact');
     expect(r.traits).toMatchObject({ status: 'partial', overlap: ['巫女'] });
     expect(r.developer.status).toBe('exact');
     const g = characterGuess(c, answer, 1, CHAR_KEYS);
     expect(g.titleStatus).toBe('partial');
-    expect(clueFor('age', [g]).yes[0]).toBe('17 歲 – 19 歲');
+    expect(toCharacter(raw('c9', { age: null, height: null })).traits.join()).not.toMatch(/歲|cm/);
     expect(clueFor('traits', [g]).yes).toContain('巫女');
   });
 });

@@ -8,11 +8,11 @@ import { toTraditional } from './zh.js';
 const traitWord = name => TRAIT_WORDS[name] ?? (TRAIT_ZH[name] && toTraditional(TRAIT_ZH[name]));
 
 export const CHAR_KEYS = [
-  'sex', 'role', 'hair', 'eyes', 'age', 'height', 'appearances', 'debutYear', 'latestYear',
+  'sex', 'role', 'hair', 'eyes', 'appearances', 'debutYear', 'latestYear',
   'topRating', 'developer', 'traits',
 ];
 // 數值差在這個範圍內算接近
-export const CHAR_NEAR = { age: 2, height: 5, appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
+export const CHAR_NEAR = { appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
 const ROLES = ['main', 'primary', 'side', 'appears'];
 const ROLE_WORD = { main: '主角', primary: '主要角色', side: '配角', appears: '客串' };
 const SEX_WORD = { m: '男', f: '女', b: '兩性', n: '無性別' };
@@ -59,16 +59,14 @@ export function toCharacter(c, va = []) {
     role: ROLE_WORD[role] ?? null,
     hair: orNull(hair),
     eyes: orNull(eyes),
-    age: c.age ?? null,
-    height: c.height ?? null,
     appearances: works.length || null,
     debutYear: years.length ? Math.min(...years) : null,
     latestYear: years.length ? Math.max(...years) : null,
     topRating: ratings.length ? Math.max(...ratings) / 10 : null,
     // 開發商只列代表作（最多人評分的那部）的，不把移植版、外傳的公司全列出來
     developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
-    // 聲優也算標籤
-    traits: orNull(unique([...va.map(x => x.original || x.name), ...tags])),
+    // 聲優、年齡、身高也算標籤；沒有資料就不出現
+    traits: orNull(unique([...va.map(x => x.original || x.name), c.age && `${c.age} 歲`, c.height && `${c.height} cm`, ...tags])),
   };
 }
 

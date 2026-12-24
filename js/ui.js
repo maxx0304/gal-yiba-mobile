@@ -100,7 +100,7 @@ const ROWS = [
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
   // 猜角色
-  ['性別身分', ['sex', 'role']], ['髮色', ['hair']], ['瞳色', ['eyes']], ['年齡身高', ['age', 'height']],
+  ['性別身分', ['sex', 'role']], ['髮色', ['hair']], ['瞳色', ['eyes']], 
   ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], 
   ['標籤', ['traits']],
 ];
