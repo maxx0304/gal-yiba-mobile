@@ -108,14 +108,14 @@ function home(error) {
       h('p.or', '朋友開好房間了？掃他的 QR code，或輸入房間碼'), joinForm]);
   screenName = '';
   screen('home', [
-    h('header.hero', clubBadge(), h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'),
+    h('header.hero', h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'),
       h('div.sample', { 'aria-hidden': 'true' },
         h('span.exact', '開發商 ✓'), h('span.partial', '2009 ↑'), h('span.miss', '奇幻'))),
     error ? h('p.alert', { role: 'alert' }, error) : null,
     friends,
     invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
     button('怎麼玩？', howTo, { class: 'link center' }),
-    credit(),
+    h('footer.foot', clubBadge(), credit()),
   ]);
 }
 

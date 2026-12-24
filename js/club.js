@@ -19,6 +19,6 @@ const icon = d => {
 };
 
 export const clubBadge = () => h('div.club',
-  h('img', { src: 'assets/club-logo.jpg', alt: 'GALGAME 同好會', width: 112, height: 112 }),
+  h('img', { src: 'assets/club-logo.jpg', alt: 'GALGAME 同好會', width: 28, height: 28 }),
   h('div.social', LINKS.map(([name, href, d]) =>
     h('a', { href, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `同好會的 ${name}` }, icon(d)))));
