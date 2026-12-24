@@ -127,6 +127,7 @@ function home(error) {
   closeAnnounce();
   closeNotice();
   stage = '';
+  resetPlay();
   view = ctx = null;
   drawnKey = '';
   const invite = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
@@ -518,8 +519,16 @@ function spectate(v, people) {
 
 // 對局畫面上方固定區：倒數、猜題輸入列、分頁
 let top = null;
+// 離開這一局（回首頁、回大廳）就丟掉，下一局可能換成猜另一種
+function resetPlay() {
+  top?.bar.destroy();
+  top = null;
+  seenGuess = '';
+  watching = '';
+  boardOpen = false;
+}
 function playTop(v) {
-  const key = `${v.code}:${v.round.number}`;
+  const key = `${v.code}:${v.round.number}:${v.rules.subject}`;
   if (top?.key !== key) {
     top?.bar.destroy();
     const bar = guessBar({
@@ -692,7 +701,7 @@ function redraw() {
   const fresh = following ? view.solvers.slice(knownSolvers) : [];
   knownSolvers = view.solvers?.length ?? 0;
   if (stage && now !== stage) { closeSheets(); closeAnnounce(); watching = ''; }
-  if (view.phase === 'lobby') closeNotice();
+  if (view.phase === 'lobby') { closeNotice(); resetPlay(); }
   stage = now;
   if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
