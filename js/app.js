@@ -6,7 +6,7 @@ import { pickAnswerId, fetchVisualNovel } from './vndb.js';
 import { openSearch } from './search.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, LABELS, TIERS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, TIERS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -19,7 +19,7 @@ store.set(sessionStorage, 'pid', pid);
 const services = { pickAnswerId, fetchVisualNovel };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
 let deadline = 0;                 // 用自己手機的時鐘倒數
-let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess';
+let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '';
 
 const root = document.getElementById('app');
 // 主要動作固定在下方拇指容易按到的位置
@@ -66,7 +66,12 @@ function howTo() {
       h('p', '年份差 5 年內、評分差 1 分內算接近；票數只比級距。'),
       h('p', '每猜一次多一張卡，最新的在最上面。清單型的項目（開發商、平台、髮色、標籤）一個一個上色，綠色的就是答案也有的。'),
       h('p', '切到「線索整理」，把猜過的結果合起來：綠色是確定的，黃色是範圍，劃掉的是確定不是。'),
-      h('p', '大家猜同一部，猜中得 1 分，先到房主設定分數的人獲勝。「猜中後」可以選繼續猜（猜中的都得分）或直接結束（只有最快的得分）。'),
+      h('p', '大家猜同一部，先到房主設定分數的人獲勝。「猜中後」可以選繼續猜（其他人接著猜）或直接結束。'),
+      h('h3', '計分'),
+      h('ul.points',
+        h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
+        h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
+        h('li', '沒猜中但猜到同系列作品：1 分')),
       h('p', '房主的手機就是伺服器，螢幕要一直開著。'),
       credit(),
     ],
@@ -264,10 +269,10 @@ const choices = (options, current, pick) => h('div.seg', options.map(([value, te
   button([text, note ? h('small', note) : null], () => pick(value),
     { class: value === current ? 'on' : '', 'aria-pressed': String(value === current), 'data-value': value })));
 
-const stepper = (value, min, max, pick) => h('div.stepper',
-  button('−', () => pick(value - 1), { disabled: value <= min, 'aria-label': '減 1 分' }),
+const stepper = (value, min, max, step, pick) => h('div.stepper',
+  button('−', () => pick(value - step), { disabled: value <= min, 'aria-label': `減 ${step} 分` }),
   h('output', `${value} 分`),
-  button('＋', () => pick(value + 1), { disabled: value >= max, 'aria-label': '加 1 分' }));
+  button('＋', () => pick(value + step), { disabled: value >= max, 'aria-label': `加 ${step} 分` }));
 
 // ── 指定作品與出題條件（房裡每個人都能改）──
 function addWorks() {
@@ -339,7 +344,7 @@ function lobby(v) {
   const set = patch => ctx.send({ type: 'setRules', patch });
   const rulesBox = ctx.host ? h('section',
     ctx.local ? null : h('div.line', h('h3', '猜中後'), choices([['continue', '繼續猜'], ['end', '直接結束']], rules.afterHit, afterHit => set({ afterHit }))),
-    ctx.local ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, targetScore => set({ targetScore }))),
+    ctx.local ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
     h('div.line', h('h3', '每題時間'), choices(R.TIME_OPTIONS.map(s => [s, `${s / 60} 分`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
     : h('p.hint.center', `先得 ${rules.targetScore} 分獲勝，每題 ${rules.roundTimeSeconds / 60} 分鐘，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
 
@@ -353,6 +358,29 @@ function lobby(v) {
 }
 
 // ── 對局 ──
+// 某個人這一題的每次猜測（點順序表的名字打開）
+function openPlayer(id) {
+  openSheet(`${nameOf(id)} 的猜測`, {
+    render: () => {
+      const list = view.everyone?.[id] ?? [];
+      return list.length ? [...list].reverse().map(g => guessCard(g, { cast: false })) : h('p.hint.center', '還沒猜');
+    },
+  });
+}
+
+// 「看大家」分頁：整張順序表，或切換成某一個人的卡片
+function others(v) {
+  const people = v.players.filter(p => p.id !== v.you && v.everyone[p.id]);
+  if (watching && !people.some(p => p.id === watching)) watching = '';
+  return [
+    h('div.who-tabs', [{ id: '', name: '全部' }, ...people].map(p => button(p.name, () => { watching = p.id; redraw(); },
+      { class: watching === p.id ? 'on' : '', 'aria-pressed': String(watching === p.id) }))),
+    watching
+      ? (v.everyone[watching].length ? [...v.everyone[watching]].reverse().map(g => guessCard(g, { cast: false })) : h('p.hint.center', '還沒猜'))
+      : orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer),
+  ];
+}
+
 function openGuess() {
   openSearch({
     title: '猜哪一部？',
@@ -401,17 +429,29 @@ function playing(v) {
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
   if (fresh !== seenGuess) { seenGuess = fresh; tab = 'guess'; screenName = ''; }
 
+  const shown = tab === 'others' && !v.everyone ? 'guess' : tab;
+
   screen(`playing:${v.round.number}`, [
     header, ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })),
-    tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)] : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
+    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理'], ...(v.everyone ? [['others', '看大家']] : [])], shown, x => { tab = x; screenName = ''; redraw(); })),
+    shown === 'others' ? others(v)
+      : shown === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
+        : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
   ], mine
     ? button(v.pending ? '查資料中…' : '猜一部作品', openGuess, { class: 'primary', disabled: v.pending })
-    : h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'));
+    : [h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
+      v.everyone && shown !== 'others' ? button('看大家怎麼猜', () => { tab = 'others'; screenName = ''; redraw(); }, { class: 'primary' }) : null]);
 }
 
 // ── 結算 ──
+// 這一題自己拿了幾分、怎麼來的
+function myGain(v) {
+  const g = v.history.at(-1)?.number === v.round.number ? v.history.at(-1).gains[v.you] : null;
+  if (!g) return '你這題 0 分';
+  const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && '猜到同系列 1'].filter(Boolean);
+  return `你這題 +${g.points}（${parts.join('、')}）`;
+}
 function standing(v) {
   const me = v.players.find(p => p.id === v.you);
   return `你 ${me?.wins ?? 0} 分，第 ${1 + v.players.filter(p => p.wins > (me?.wins ?? 0)).length} 名`;
@@ -434,6 +474,7 @@ function result(v) {
   screen(`result:${v.round.number}`, [
     topbar(competitive ? `第 ${v.round.number} 題` : '公布答案'),
     h('h1.outcome', title),
+    competitive ? h('p.mygain', myGain(v)) : null,
     competitive && v.solvers.length > (series ? 0 : 1) ? h('p.hint.center', `這題猜中（依先後）：${v.solvers.map(who).join('、')}`) : null,
     a ? h('section.answer',
       cover(a.cover, a.displayTitle, 'big'),
@@ -444,14 +485,15 @@ function result(v) {
       h('a', { href: `https://vndb.org/${a.id}`, target: '_blank', rel: 'noopener' }, '在 VNDB 看這部')) : null,
     summary ? h('details', { 'data-id': 'story' }, h('summary', `作品介紹（可能有雷${a.summaryLang === 'zh' ? '' : '，英文'}）`), h('p.story', summary),
       summary.length < a.summary.length ? h('details', h('summary', '看全文（劇透風險較高）'), h('p.story', a.summary)) : null) : null,
-    guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 部`), [...guesses].reverse().map(guessCard)) : null,
+    v.everyone ? h('section', h('h3', '大家猜的順序（點名字看細節）'), orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer))
+      : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 部`), [...guesses].reverse().map(g => guessCard(g))) : null,
   ], !ctx.host
     ? h('p.hint.center', done ? '等房主開下一場' : '等房主按下一題')
     : [done || ctx.local ? null : button('結束這一場', () => { if (confirm('結束這一場？記分板會保留到下一場開始。')) ctx.send({ type: 'lobby' }); }, { class: 'link' }),
       button(v.busy ? '出題中…' : done ? '再玩一場' : '下一題', () => ctx.send({ type: done ? 'lobby' : 'next' }), { class: 'primary', disabled: v.busy })]);
 }
 
-// 繼續猜的玩法：上方跳小通知，不蓋住畫面、不透露答案
+// 繼續猜的玩法：頂端滑下一條綠色橫幅，很快收回，不透露答案
 let knownSolvers = 0, noticeTimer;
 const closeNotice = () => document.querySelector('.notice')?.remove();
 function notice(ids) {
@@ -462,7 +504,12 @@ function notice(ids) {
   box.dataset.names = names.join('、');
   box.replaceChildren(h('b', box.dataset.names), ' 猜出正確答案');
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(closeNotice, 3500);
+  box.classList.remove('leaving');
+  // 停一下就收回上方
+  noticeTimer = setTimeout(() => {
+    box.classList.add('leaving');
+    noticeTimer = setTimeout(closeNotice, 250);
+  }, 2600);
   navigator.vibrate?.(100);
 }
 // 直接結束的玩法：每支手機跳出公告；換題或離開就收掉

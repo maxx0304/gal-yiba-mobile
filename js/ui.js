@@ -48,7 +48,25 @@ export function scoreboard(players, history, you) {
     h('thead', h('tr', h('th', '玩家'), h('th', '總分'), rounds.map(r => h('th', `第${r.number}題`)))),
     h('tbody', ranked.map(p => h('tr', { class: p.id === you ? 'mine' : '' },
       h('th', p.name), h('td.total', String(p.wins)),
-      rounds.map(r => h('td', r.ids.includes(p.id) ? { class: 'got' } : {}, r.ids.includes(p.id) ? '+1' : '0')))))));
+      rounds.map(r => { const n = r.gains[p.id]?.points; return h('td', n ? { class: 'got' } : {}, n ? `+${n}` : '0'); }))))));
+}
+
+// 大家猜的順序：一人一欄，由上往下是第 1、2、3 次。猜中的人依先後排在前面
+export function orderTable(players, everyone, solvers, you, pick) {
+  const rank = id => (solvers.includes(id) ? solvers.indexOf(id) : solvers.length);
+  const cols = players.filter(p => everyone[p.id]).sort((a, b) => rank(a.id) - rank(b.id));
+  const rows = Math.max(0, ...cols.map(p => everyone[p.id].length));
+  if (!rows) return h('p.hint.center', '還沒有人猜');
+  return h('div.board-scroll', h('table.order',
+    h('thead', h('tr', h('th', ''), cols.map(p => h('th', { class: p.id === you ? 'mine' : '' },
+      button([h('b', p.name), solvers.includes(p.id) ? h('small', `第 ${solvers.indexOf(p.id) + 1} 個猜中`) : h('small', '沒猜中')], () => pick(p.id))))),),
+    h('tbody', Array.from({ length: rows }, (_, i) => h('tr', h('th', String(i + 1)), cols.map(p => {
+      const g = everyone[p.id][i];
+      if (!g) return h('td', '');
+      const hit = g.comparison.filter(c => c.status === 'exact').length;
+      return h('td', { class: g.titleStatus === 'miss' ? '' : g.titleStatus },
+        cover(g.cover, g.displayTitle), h('span', g.displayTitle), h('small', g.titleStatus === 'exact' ? '猜中' : `中 ${hit} 項`));
+    }))))));
 }
 
 // 主要角色立繪橫列

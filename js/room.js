@@ -2,14 +2,16 @@
 // 場景是面對面聚會：2–10 人同題搶答，房主按開始與下一題；也可以一個人練習。
 // 猜測判定沿用原作（js/core/）。
 import { defaultGameRules, comparisonKeys } from './core/domain.js';
+import { roundScores, END_BASE } from './scoring.js';
 import { createGameSessionForAnswer, submitGuess, visualNovelForRules, fameTierPoolSizes } from './core/game.js';
 
 export const CAPACITY = { solo: 1, race: 10 };
 export const CUSTOM_MAX = 60;
 export const CUSTOM_MIN = 3;
 export const TIME_OPTIONS = [180, 300, 600];
-export const TARGET_MIN = 1;
-export const TARGET_MAX = 30;
+export const TARGET_MIN = 5;
+export const TARGET_MAX = 100;
+export const TARGET_STEP = 5;
 // 有人猜中之後：continue＝其他人繼續猜（猜中的都得分），end＝這一題直接結束
 export const AFTER_HIT = ['continue', 'end'];
 
@@ -17,7 +19,7 @@ const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, afterHit: 'continue', targetScore: 3 },
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, afterHit: 'continue', targetScore: 20 },
     custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
@@ -68,7 +70,7 @@ export function leave(room, id) {
       if (room.phase === 'active') {
         room.round.games[winner] = { ...room.round.games[winner], status: 'won' };
         room.winnerId = winner;
-        score(room, [winner]);
+        score(room, { [winner]: { points: END_BASE, base: END_BASE, big: 0, quick: 0, series: 0 } });
       }
       room.phase = 'finished';
       room.matchWinnerIds = [winner];
@@ -142,16 +144,17 @@ function resetScores(room) {
   room.matchWinnerIds = [];
 }
 
-// 記一題：猜中的人各加 1 分
-function score(room, ids) {
+// 記一題的得分（算法見 scoring.js）
+function score(room, gains) {
   room.roundsPlayed += 1;
-  for (const id of ids) room.scores[id] = (room.scores[id] ?? 0) + 1;
-  room.history.push({ number: room.round.number, ids: [...ids] });
+  for (const [id, g] of Object.entries(gains)) room.scores[id] = (room.scores[id] ?? 0) + g.points;
+  room.history.push({ number: room.round.number, gains });
 }
 
 // 有人到目標分數就結束（同一題多人到達時，分數高者勝，同分並列），否則等房主按下一題
 function settle(room) {
-  score(room, room.round.solvers);
+  const { afterHit, maxGuesses } = room.rules;
+  score(room, roundScores({ games: room.round.games, solvers: room.round.solvers, afterHit, maxGuesses }));
   if (room.rules.mode === 'solo') {
     room.phase = 'finished';
     return;
@@ -216,6 +219,15 @@ export function toLobby(room) {
 const ANSWER_FIELDS = ['id', 'title', 'displayTitle', 'originalTitle', 'cover', 'coverLarge', 'summary', 'summaryLang', 'cast',
   ...comparisonKeys];
 
+// 大家猜了什麼：公布答案後給所有人；這一題自己已經結束（猜中或次數用完）的人可以先看。
+// 還在猜的人拿不到。
+function sharedGuesses(room, id, reveal) {
+  if (!room.round || room.rules.mode === 'solo') return null;
+  const mine = room.round.games[id];
+  if (!reveal && (!mine || mine.status === 'active')) return null;
+  return Object.fromEntries(Object.entries(room.round.games).map(([pid, g]) => [pid, g.guesses.map(({ cast, ...x }) => x)]));
+}
+
 export function viewFor(room, id, now = Date.now()) {
   const reveal = room.phase === 'round_result' || room.phase === 'finished';
   const game = room.round?.games[id];
@@ -238,6 +250,7 @@ export function viewFor(room, id, now = Date.now()) {
       answer: reveal ? Object.fromEntries(ANSWER_FIELDS.map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,
+    everyone: sharedGuesses(room, id, reveal),
     winnerId: room.winnerId, matchWinnerIds: room.matchWinnerIds, history: room.history,
     // 依先後猜中的人（只有名字公開，答案要到這一題結束才給）
     solvers: room.round?.solvers ?? [],
