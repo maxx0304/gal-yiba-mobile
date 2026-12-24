@@ -103,12 +103,12 @@ function kindButtons(current, pick, order = ['work', 'char']) {
 // 指定作品用的全螢幕面板。opts: { title, pick(item), mark(id) => 文字|null, toggle?: 可重複點選, onClose }
 export function openSearch(opts) {
   let kind = 'work';
-  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', placeholder: '作品名或開發商', 'aria-label': '搜尋' });
+  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', placeholder: '作品名或公司名', 'aria-label': '搜尋' });
   const tabs = kindButtons(() => kind, value => {
     if (kind === value) return;
     kind = value;
     tabs.paint();
-    input.placeholder = kind === 'work' ? '作品名或開發商' : '角色名';
+    input.placeholder = kind === 'work' ? '作品名或公司名' : '角色名';
     found.load();
   });
   const form = h('form', { onsubmit: e => { e.preventDefault(); input.blur(); found.load(); } }, input, tabs.el);
@@ -179,7 +179,7 @@ export function guessBar(opts) {
     // 猜角色時，搜到的角色用角色編號
     map: item => (chars && item.key ? { ...item, id: item.key } : item),
   });
-  const hint = () => { input.placeholder = kind === 'work' ? (chars ? '輸入作品名，再選角色' : '輸入作品名') : '輸入角色名'; };
+  const hint = () => { input.placeholder = kind === 'work' ? (chars ? '作品或公司名，再選角色' : '輸入作品名或公司名') : '輸入角色名'; };
   const tabs = chars ? kindButtons(() => kind, value => {
     kind = value;
     work = null; seq++;

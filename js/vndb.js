@@ -125,13 +125,38 @@ async function remoteList(query) {
   return [...new Map(items.map(x => [x.id, x])).values()];
 }
 
-export const searchList = (query, page = 1) => cached(`s:${page}:${query}`, async () => {
+// 打公司名也列出旗下作品（中文別名靠 VNDB 的公司搜尋認得，例如「柚子社」）
+async function companyWorks(query, titleHits) {
+  const q = searchKey(query);
+  if (q.length < 2) return [];
+  const { results } = await post('producer', { filters: ['search', '=', query], fields: 'name,original', results: 10 });
+  const names = d => [d.name, d.original].map(searchKey).filter(Boolean);
+  let found = results.filter(d => names(d).includes(q));
+  if (!found.length) found = results.filter(d => names(d).some(n => n.startsWith(q))).slice(0, 2);
+  // 名字對不上但也沒有同名作品：多半是別名，取最相關的那一家
+  if (!found.length && !titleHits) found = results.slice(0, 1);
+  if (!found.length) return [];
+  const companies = found.slice(0, 3).map(d => ['developer', '=', ['id', '=', d.id]]);
+  const r = await post('vn', {
+    filters: companies.length > 1 ? ['or', ...companies] : companies[0],
+    fields: LIST_FIELDS, sort: 'votecount', reverse: true, results: 100,
+  });
+  return r.results.map(v => listItem(v));
+}
+
+const allMatches = query => cached(`s:${query}`, async () => {
   await loadIndex().catch(() => {});
   const local = searchIndex(index, query);
-  // 本機找得到就不連網；找不到（冷門作）才查 VNDB
-  if (local.length || page > 1) return { items: local.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), more: page * PAGE_SIZE < local.length };
-  return { items: await remoteList(query), more: false };
+  const works = await companyWorks(query, local.length).catch(() => []);
+  // 本機和公司都找不到（冷門作）才用作品名查 VNDB
+  const items = local.length || works.length ? [...local, ...works] : await remoteList(query);
+  return [...new Map(items.map(x => [x.id, x])).values()];
 });
+
+export async function searchList(query, page = 1) {
+  const all = await allMatches(query);
+  return { items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), more: page * PAGE_SIZE < all.length };
+}
 
 const byId = id => ['id', '=', id];
 
