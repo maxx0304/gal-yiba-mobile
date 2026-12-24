@@ -109,13 +109,24 @@ export function mergeTags(works, vns) {
     .sort((a, b) => b.score - a.score);
 }
 
+// 沒有 Bangumi 資料時只用 VNDB 的標籤
+const genreTags = (works, vns, bangumi) => workTags(mergeTags(works, vns), bangumi)
+  ?.filter(t => !HEROINE_WORDS.has(t)).map(t => toTraditional(t)) ?? null;
+
 async function genreOf(works, vns) {
   const work = works[0];
   const year = Number(work.released?.slice(0, 4)) || null;
   const names = [work.title, ...(work.titles ?? []).map(t => t.title)];
   const bangumi = await bangumiInfo(work.alttitle || work.title, names, year).catch(() => null);
-  return workTags(mergeTags(works, vns), bangumi?.tags)?.filter(t => !HEROINE_WORDS.has(t)).map(t => toTraditional(t)) ?? null;
+  return genreTags(works, vns, bangumi?.tags);
 }
+
+// Bangumi 只是加料：太慢就不等，免得猜一次卡十幾秒、房主還得重查
+const BGM_WAIT_MS = 5000;
+const within = (promise, fallback) => new Promise(resolve => {
+  const timer = setTimeout(() => resolve(fallback), BGM_WAIT_MS);
+  promise.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer));
+});
 
 export const fetchCharacter = id => cached(`char:${id}`, async () => {
   if (!/^c\d+$/.test(id)) throw new Error('角色編號不正確');
@@ -123,17 +134,21 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
   if (!c) throw new Error('VNDB 找不到這個角色');
   const open = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0)).slice(0, 20);
   const ids = open.map(v => v.id);
-  let genre = null;
+  let vns = [];
   let va = [];
   let relations = {};
   if (ids.length) {
     const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
-    genre = await genreOf(open, r.results);
+    vns = r.results;
     relations = Object.fromEntries(r.results.map(v => [v.id, relatedIds(v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
   }
   const titles = openWorks(c).flatMap(v => [v.title, v.alttitle, ...(v.titles ?? []).map(t => t.title)]).filter(Boolean);
-  const appears = await bangumiAppearances((c.original || c.name).replace(/\s+/g, ''), titles);
+  // 兩件事一起查
+  const [genre, appears] = await Promise.all([
+    open.length ? within(genreOf(open, vns), genreTags(open, vns)) : null,
+    within(bangumiAppearances((c.original || c.name).replace(/\s+/g, ''), titles), []),
+  ]);
   return toCharacter(c, va, relations, genre, appears);
 });
 

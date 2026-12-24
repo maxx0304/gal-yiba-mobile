@@ -76,7 +76,7 @@ export function leave(room, id) {
     const left = Object.keys(room.round.games);
     if (left.length === 1) {
       const winner = left[0];
-      if (room.phase === 'active') {
+      if (room.phase === 'active' && room.round.games[winner].status === 'active') {
         room.round.games[winner] = { ...room.round.games[winner], status: 'won' };
         room.winnerId = winner;
         score(room, { [winner]: { points: END_BASE, base: END_BASE, big: 0, quick: 0, series: 0 } });

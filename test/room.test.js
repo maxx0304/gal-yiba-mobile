@@ -101,6 +101,14 @@ describe('對局', () => {
     R.surrender(room, guest);
     expect(room.phase).toBe('round_result');
   });
+  it('已經投降的人，對手離開時不加猜中分', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    R.surrender(room, host);
+    R.leave(room, guest);
+    expect(room.phase).toBe('finished');
+    expect(room.scores[host] ?? 0).toBe(0);
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);

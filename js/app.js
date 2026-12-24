@@ -144,7 +144,7 @@ function home(error) {
   // 開房間和一個人練習並排；加入朋友的房間放下面一列
   const friends = h('section.card.start', invite ? h('h2', `加入房間 ${invite}`) : null,
     name,
-    invite ? joinForm : [
+    invite ? [joinForm, button('回首頁', () => { forgetLink(); home(); }, { class: 'link' })] : [
       h('div.actions',
         button('開房間', () => startHost({ name: nickname(), mode: 'race' }), { class: 'primary' }),
         button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'tonal' })),
@@ -262,6 +262,8 @@ async function shareRoom(url) {
   catch { prompt('長按複製房間連結', url); }
 }
 
+const forgetLink = () => { if (location.search) history.replaceState(null, '', location.pathname); };
+
 // ── 玩家 ──
 function startGuest(code, name) {
   let status = '連線中…', net;
@@ -290,6 +292,7 @@ function startGuest(code, name) {
   view = null;
   drawnKey = '';
   store.set(sessionStorage, 'guest', { code, name });
+  forgetLink(); // 離開或房間解散後回到一般首頁，不要一直停在「加入房間」
   connecting(status, cancel);
   net = joinPeer(code, pid, name, {
     onStatus: s => { status = s; if (view) redraw(); else connecting(status, cancel); },
