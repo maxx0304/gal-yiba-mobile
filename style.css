@@ -466,3 +466,54 @@ body.with-emotes #app main { padding-bottom:64px; }
 .podium .rank2 span { height:100px; }
 .podium .rank3 span { height:72px; }
 @media (prefers-reduced-motion:reduce) { .podium li { animation:none; } }
+
+/* ── 遊戲感：版面不變，加上顏色、厚度和一點彈跳 ── */
+:root { --pop:oklch(64% 0.2 355); --pop-ink:oklch(99% 0.01 355); --gold:oklch(80% 0.16 85); --bounce:cubic-bezier(.2,1.6,.4,1); }
+body { background:
+    radial-gradient(60vmax 40vmax at 0% 0%, color-mix(in oklch, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(55vmax 40vmax at 100% 100%, color-mix(in oklch, var(--pop) 14%, transparent), transparent 70%),
+    radial-gradient(color-mix(in oklch, var(--ink) 9%, transparent) 1px, transparent 1.5px) 0 0 / 22px 22px,
+    var(--bg);
+  background-attachment:fixed; }
+h1:not(.outcome) { font-size:2.8rem; font-weight:900; background:linear-gradient(100deg, var(--accent), var(--pop) 55%, var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 3px 0 color-mix(in oklch, var(--ink) 18%, transparent)); rotate:-2deg; }
+.outcome { font-weight:900; animation:boing .5s var(--bounce); }
+button { border-width:2px; border-radius:14px; font-weight:600; box-shadow:0 3px 0 var(--line); }
+button:active:not(:disabled) { transform:translateY(3px); box-shadow:0 0 0 var(--line); }
+.primary { background:linear-gradient(180deg, color-mix(in oklch, var(--accent) 82%, white), var(--accent)); border-color:var(--accent-edge); box-shadow:0 4px 0 var(--accent-edge); }
+.primary:active:not(:disabled) { box-shadow:0 0 0 var(--accent-edge); }
+.tonal { background:color-mix(in oklch, var(--pop) 18%, var(--surface)); border-color:color-mix(in oklch, var(--pop) 55%, transparent); color:var(--ink); box-shadow:0 4px 0 color-mix(in oklch, var(--pop) 55%, transparent); }
+.surrender { box-shadow:0 4px 0 oklch(36% 0.15 27); }
+.link, .seg button, .results button, .emote-panel button, .order button { border-width:0; box-shadow:none; }
+.results button:active:not(:disabled), .link:active:not(:disabled) { transform:scale(.97); }
+.seg { border-radius:16px; }
+.seg button.on { background:linear-gradient(180deg, color-mix(in oklch, var(--accent) 80%, white), var(--accent)); color:var(--accent-ink); box-shadow:0 3px 0 var(--accent-edge); }
+.seg button.on small { color:inherit; }
+input:not([type=checkbox]) { border-width:2px; border-radius:14px; }
+.card, .guess, .lobby section, .players, .scores, details { border-width:2px; border-radius:18px; }
+.guess { box-shadow:0 4px 0 color-mix(in oklch, var(--line) 70%, transparent); }
+.guess.pop { animation:boing .45s var(--bounce); }
+.guess.pop .val { animation:boing .4s var(--bounce) both; }
+.guess.pop .val:nth-child(2n) { animation-delay:.08s; }
+.guess.pop .val:nth-child(3n) { animation-delay:.16s; }
+.val { border-radius:999px; }
+.val.exact { box-shadow:0 2px 0 color-mix(in oklch, var(--exact-dot) 70%, transparent); }
+.val.partial { box-shadow:0 2px 0 color-mix(in oklch, var(--partial-dot) 65%, transparent); }
+.cover { box-shadow:0 2px 0 var(--line); }
+/* 剩餘次數用愛心 */
+.lives span { gap:1px; }
+.lives i { width:11px; height:11px; border-radius:0; background:var(--line);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 22C5 16 0 12 0 6.5C0 3 2.8 0 6.3 0C8.7 0 10.900 1.400 12 3.500C13.100 1.400 15.300 0 17.700 0C21.200 0 24 3 24 6.500C24 12 19 16 12 22Z'/%3E%3C/svg%3E") center / contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 22C5 16 0 12 0 6.5C0 3 2.8 0 6.3 0C8.7 0 10.900 1.400 12 3.500C13.100 1.400 15.300 0 17.700 0C21.200 0 24 3 24 6.500C24 12 19 16 12 22Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lives i.on { background:var(--pop); }
+#timer { font-weight:900; min-width:3.4em; text-align:center; padding:2px 8px; border-radius:999px; background:color-mix(in oklch, var(--accent) 18%, transparent); }
+#timer.low { color:var(--pop-ink); background:var(--pop); animation:pulse 1s ease-in-out infinite; }
+/* 玩家頭像：暱稱第一個字配固定顏色 */
+.roster li[data-initial]::before, .names li[data-initial]::before { content:attr(data-initial); display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; background:oklch(72% 0.15 var(--hue)); color:oklch(18% 0.04 var(--hue)); font-size:.72rem; font-weight:800; flex:none; align-self:center; }
+.roster li { padding-left:3px; border-width:2px; }
+.names li { display:flex; align-items:center; gap:6px; padding-left:4px; border-width:2px; border-radius:999px; animation:boing .4s var(--bounce); }
+.confetti { position:fixed; inset:0; z-index:12; overflow:hidden; pointer-events:none; }
+.confetti i { position:absolute; top:-14px; width:9px; height:14px; border-radius:2px; background:oklch(74% 0.18 var(--hue)); animation:fall 2.2s var(--delay) cubic-bezier(.25,.5,.6,1) both; }
+.podium .rank1 span { background:linear-gradient(180deg, var(--gold), color-mix(in oklch, var(--gold) 45%, var(--surface))); color:oklch(25% 0.06 75); }
+@keyframes boing { from { transform:scale(.82); opacity:0; } }
+@keyframes pulse { 50% { transform:scale(1.08); } }
+@keyframes fall { to { transform:translate(var(--drift), 105vh) rotate(var(--spin)); opacity:.7; } }
+@media (prefers-reduced-motion:reduce) { .outcome, .guess.pop, .guess.pop .val, #timer.low, .names li { animation:none; } }

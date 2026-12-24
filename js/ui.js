@@ -20,6 +20,19 @@ export function h(spec, props, ...kids) {
   return el;
 }
 export const button = (content, onclick, props = {}) => h('button', { type: 'button', onclick, ...props }, content);
+// 暱稱決定頭像顏色，同一個人每次都一樣
+export const face = name => ({ 'data-initial': [...String(name)][0] ?? '?', style: `--hue:${[...String(name)].reduce((n, c) => n * 31 + c.codePointAt(0), 7) % 360}` });
+
+// 猜中時撒一把紙片（系統開「減少動態」就不撒）
+export function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 70 }, (_, i) => h('i', {
+    style: `left:${Math.random() * 100}%;--hue:${(i * 47) % 360};--delay:${Math.random() * .5}s;--drift:${Math.random() * 120 - 60}px;--spin:${Math.random() * 900 - 450}deg`,
+  })));
+  document.body.append(box);
+  setTimeout(() => box.remove(), 3000);
+}
+
 export const fill = (region, ...kids) => region.replaceChildren(...kids.flat(Infinity).filter(Boolean));
 
 export const cover = (src, title, className = '') => (src

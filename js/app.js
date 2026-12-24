@@ -11,7 +11,7 @@ import { themeButton } from './theme.js';
 import { homeCharacter } from './mascot.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, guessCard, clueBoard, seriesText, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, face, confetti, seriesText, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -500,7 +500,7 @@ function lobby(v) {
   }
   const players = ctx.local ? null : h('section',
     h('h3', `到場 ${v.players.length} 人`),
-    h('ul.names', v.players.map(x => h('li', { class: [x.online ? '' : 'off', x.id === v.you ? 'mine' : ''].join(' ').trim() }, x.name,
+    h('ul.names', v.players.map(x => h('li', { ...face(x.name), class: [x.online ? '' : 'off', x.id === v.you ? 'mine' : ''].join(' ').trim() }, x.name,
       !x.online ? h('small', '斷線') : x.id === v.hostId ? h('small', '房主') : null))));
 
   const companies = (p.developers ?? []).map(d => d.name);
@@ -658,9 +658,18 @@ function openStandings() {
 function roster(v) {
   const done = { won: '猜中', lost: '用完', gave_up: '投降' };
   return h('ul.roster', { 'aria-label': '目前玩家' }, v.players.map(p => h('li', {
+    ...face(p.name),
     class: [p.id === v.you ? 'mine' : '', p.online ? '' : 'off', p.status === 'won' ? 'won' : ''].join(' ').trim(),
   }, h('b', p.name), h('small', !p.online ? '斷線' : p.id === v.setter ? '出題' : v.phase === 'setting' ? null : p.status === null ? '觀看' : v.rules.speed && p.status === 'won' ? seconds(p.timeMs) : done[p.status] ?? `${p.count} 次`),
     p.id === v.nextSetter && p.id !== v.setter ? h('em', '下一位出題') : null)));
+}
+
+let celebrated = '';
+function celebrate(v) {
+  const key = `${v.code}:${v.round.number}:${startedAt >> 14}`;
+  if (celebrated === key) return;
+  celebrated = key;
+  confetti();
 }
 
 function playing(v) {
@@ -689,6 +698,7 @@ function playing(v) {
   if (seenGuess.split(':')[1] !== String(v.round.number)) tab = 'guess';
   // 新卡片出現時回到「猜」分頁並捲回頂端
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
+  const isNew = fresh !== seenGuess && seenGuess.startsWith(`${v.code}:${v.round.number}:`);
   if (fresh !== seenGuess) {
     if (seenGuess.startsWith(`${v.code}:${v.round.number}:`) && guesses.at(-1)?.timeout) toast('時間到，扣一次機會');
     else if (seenGuess.startsWith(`${v.code}:${v.round.number}:`) && guesses.at(-1)?.titleStatus === 'partial') toast(seriesText(guesses.at(-1)));
@@ -698,7 +708,12 @@ function playing(v) {
   const fixed = playTop(v);
   fixed.head.replaceChildren(header, ...(ctx.local ? [] : [roster(v)]));
   fixed.tabs.replaceChildren(...(wide.matches ? [] : [choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })]));
-  const records = [start, [...guesses].reverse().map(g => guessCard(g))];
+  const records = [start, [...guesses].reverse().map((g, i) => {
+    const card = guessCard(g);
+    if (!i && isNew) card.classList.add('pop'); // 只有剛猜出來的那張彈一下
+    return card;
+  })];
+  if (v.game?.status === 'won') celebrate(v);
   const board = title => clueBoard(v.rules.comparisonKeys, guesses, title);
   fixed.bar.el.hidden = !mine;
   fixed.bar.update(!!v.pending);
@@ -722,6 +737,7 @@ function playing(v) {
 let podium = null;
 function openPodium(v) {
   closeNotice();
+  confetti();
   podium = { players: v.players, history: v.history, winners: v.matchWinnerIds };
   screenName = '';
   redraw();
@@ -780,6 +796,7 @@ function result(v) {
   const keys = v.rules.comparisonKeys;
   const summary = a?.summary ? excerpt(a.summary) : '';
   const guesses = v.game?.guesses ?? [];
+  if (v.game?.status === 'won') celebrate(v);
 
   screen(`result:${v.round.number}`, [
     topbar(competitive ? `第 ${v.round.number} 題` : '公布答案'),
