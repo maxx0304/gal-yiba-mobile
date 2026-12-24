@@ -219,13 +219,13 @@ export function toLobby(room) {
 const ANSWER_FIELDS = ['id', 'title', 'displayTitle', 'originalTitle', 'cover', 'coverLarge', 'summary', 'summaryLang', 'cast',
   ...comparisonKeys];
 
-// 大家猜了什麼：公布答案後給所有人；這一題自己已經結束（猜中或次數用完）的人可以先看。
+// 大家猜了什麼：公布答案後給所有人（順序表）；這一題自己已經結束（猜中或次數用完）的人可以進觀戰。
 // 還在猜的人拿不到。
 function sharedGuesses(room, id, reveal) {
   if (!room.round || room.rules.mode === 'solo') return null;
   const mine = room.round.games[id];
   if (!reveal && (!mine || mine.status === 'active')) return null;
-  return Object.fromEntries(Object.entries(room.round.games).map(([pid, g]) => [pid, g.guesses.map(({ cast, ...x }) => x)]));
+  return Object.fromEntries(Object.entries(room.round.games).map(([pid, g]) => [pid, g.guesses]));
 }
 
 export function viewFor(room, id, now = Date.now()) {

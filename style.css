@@ -258,3 +258,9 @@ details .board-scroll { border:0; }
 .order td.exact { background:var(--exact); color:var(--exact-ink); font-weight:700; }
 .order td.partial { background:var(--partial); color:var(--partial-ink); }
 .order td.exact small, .order td.partial small { color:inherit; }
+
+.spectating { background:var(--accent-wash); }
+.spectating .standings { flex:none; }
+.tabs .who-tabs { padding-bottom:6px; }
+.pager { display:flex; gap:8px; }
+.pager button { flex:1; min-height:50px; }

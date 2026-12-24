@@ -19,7 +19,7 @@ store.set(sessionStorage, 'pid', pid);
 const services = { pickAnswerId, fetchVisualNovel };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
 let deadline = 0;                 // 用自己手機的時鐘倒數
-let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '';
+let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '', watchTab = 'guess';
 
 const root = document.getElementById('app');
 // 主要動作固定在下方拇指容易按到的位置
@@ -368,17 +368,38 @@ function openPlayer(id) {
   });
 }
 
-// 「看大家」分頁：整張順序表，或切換成某一個人的卡片
-function others(v) {
-  const people = v.players.filter(p => p.id !== v.you && v.everyone[p.id]);
-  if (watching && !people.some(p => p.id === watching)) watching = '';
-  return [
-    h('div.who-tabs', [{ id: '', name: '全部' }, ...people].map(p => button(p.name, () => { watching = p.id; redraw(); },
-      { class: watching === p.id ? 'on' : '', 'aria-pressed': String(watching === p.id) }))),
-    watching
-      ? (v.everyone[watching].length ? [...v.everyone[watching]].reverse().map(g => guessCard(g, { cast: false })) : h('p.hint.center', '還沒猜'))
-      : orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer),
-  ];
+// ── 觀戰：猜完的人可以切換看每個人的猜題畫面，即時更新 ──
+const watchable = v => (v.everyone ? v.players.filter(p => p.id !== v.you && v.everyone[p.id]) : []);
+const statusText = p => (!p.online ? '斷線' : { won: '猜中了', lost: '用完了', expired: '超時' }[p.status] ?? `猜了 ${p.count} 次`);
+
+function watch(id) {
+  watching = id;
+  screenName = '';
+  redraw();
+}
+
+function spectate(v, people) {
+  const person = people.find(p => p.id === watching);
+  const list = v.everyone[person.id];
+  const left = v.rules.maxGuesses - list.length;
+  const at = people.indexOf(person);
+  const step = d => watch(people[(at + d + people.length) % people.length].id);
+
+  screen(`watch:${person.id}:${v.round.number}`, [
+    h('header.play-head.spectating',
+      h('strong', { id: 'timer', role: 'timer' }, clock(secondsLeft(deadline))),
+      h('div.lives', { 'aria-label': `${person.name} 剩 ${left} 次` },
+        h('span', Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < left ? 'on' : '' }))),
+        h('small', `觀戰中：${person.name}，${statusText(person)}`)),
+      button('離開觀戰', () => watch(''), { class: 'standings' })),
+    h('div.tabs',
+      h('div.who-tabs', people.map(p => button(p.name, () => watch(p.id),
+        { class: watching === p.id ? 'on' : '', 'aria-pressed': String(watching === p.id) }))),
+      choices([['guess', '猜測紀錄'], ['board', '線索整理']], watchTab, x => { watchTab = x; redraw(); })),
+    !list.length ? h('p.lead', `${person.name} 還沒猜。`)
+      : watchTab === 'board' ? clueBoard(v.rules.comparisonKeys, list)
+        : [...list].reverse().map((g, i) => guessCard(g, { cast: i === 0 })),
+  ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : []);
 }
 
 function openGuess() {
@@ -411,6 +432,9 @@ function openStandings() {
 }
 
 function playing(v) {
+  const people = watchable(v);
+  if (watching && people.some(p => p.id === watching)) return spectate(v, people);
+  watching = '';
   const mine = v.game?.status === 'active';
   const guesses = v.game?.guesses ?? [];
   const left = v.rules.maxGuesses - guesses.length;
@@ -429,19 +453,16 @@ function playing(v) {
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
   if (fresh !== seenGuess) { seenGuess = fresh; tab = 'guess'; screenName = ''; }
 
-  const shown = tab === 'others' && !v.everyone ? 'guess' : tab;
-
   screen(`playing:${v.round.number}`, [
     header, ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理'], ...(v.everyone ? [['others', '看大家']] : [])], shown, x => { tab = x; screenName = ''; redraw(); })),
-    shown === 'others' ? others(v)
-      : shown === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
-        : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
+    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })),
+    tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
+      : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
   ], mine
     ? button(v.pending ? '查資料中…' : '猜一部作品', openGuess, { class: 'primary', disabled: v.pending })
     : [h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
-      v.everyone && shown !== 'others' ? button('看大家怎麼猜', () => { tab = 'others'; screenName = ''; redraw(); }, { class: 'primary' }) : null]);
+      people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null]);
 }
 
 // ── 結算 ──
@@ -532,10 +553,10 @@ function redraw() {
   if (!view || !ctx) return;
   const now = `${view.phase}:${view.round?.number ?? 0}`;
   // 只通知「這支手機看著的那一題」新增的猜中者（重新整理回來不重播）
-  const watching = !ctx.local && stage === `active:${view.round?.number}`;
-  const fresh = watching ? view.solvers.slice(knownSolvers) : [];
+  const following = !ctx.local && stage === `active:${view.round?.number}`;
+  const fresh = following ? view.solvers.slice(knownSolvers) : [];
   knownSolvers = view.solvers?.length ?? 0;
-  if (stage && now !== stage) { closeSheets(); closeAnnounce(); }
+  if (stage && now !== stage) { closeSheets(); closeAnnounce(); watching = ''; }
   if (view.phase === 'lobby') closeNotice();
   stage = now;
   if (view.phase === 'lobby') lobby(view);
