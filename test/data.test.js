@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { matchSubject, summaryOf } from '../js/bangumi.js';
 import {
-  summarizeReleases, hairColors, toVisualNovel, poolFilters, matchesTags, dailyChoice, pickAnswerId, api, safeImage,
+  summarizeReleases, hairColors, toVisualNovel, poolFilters, pickAnswerId, indexEntry, searchIndex, api, safeImage,
 } from '../js/vndb.js';
 
 const release = (patch, rtype = 'complete') => ({ official: true, vns: [{ id: 'v1', rtype }], producers: [], has_ero: false, minage: 0, released: '2004-04-28', ...patch });
@@ -39,11 +39,6 @@ describe('題庫', () => {
     expect(poolFilters(pool)).toEqual(['and', ['olang', '=', 'ja'], ['tag', '!=', 'g542']]);
     expect(poolFilters({ ...pool, includeChina: true, includeWest: true, includeOtome: true })).toEqual(['id', '>=', 'v1']);
   });
-  it('標籤條件看代表標籤', () => {
-    const vn = { tags: [{ id: 'g47', name: 'School', rating: 2, spoiler: 0, category: 'cont' }] };
-    expect(matchesTags(vn, { ...pool, includeTags: ['校园'] })).toBe(true);
-    expect(matchesTags(vn, { ...pool, excludeTags: ['校园'] })).toBe(false);
-  });
   it('不超出熱門前 N，且避開最近出過的', async () => {
     const real = api.fetch;
     api.fetch = async (_, init) => {
@@ -53,13 +48,6 @@ describe('題庫', () => {
     for (let i = 0; i < 30; i++) expect(Number((await pickAnswerId(pool, 100, [], [])).slice(1))).toBeLessThanOrEqual(100);
     expect(await pickAnswerId(pool, 100, [{ id: 'v1' }, { id: 'v2' }], ['v1'])).toBe('v2');
     api.fetch = real;
-  });
-  it('每日一題：同一天固定，清單多一部多半不變', () => {
-    const ids = Array.from({ length: 50 }, (_, i) => `v${i + 1}`);
-    const a = dailyChoice('2026-12-24', ids);
-    expect(dailyChoice('2026-12-24', [...ids].reverse())).toBe(a);
-    const days = new Set(Array.from({ length: 30 }, (_, d) => dailyChoice(`2026-11-${d + 1}`, ids)));
-    expect(days.size).toBeGreaterThan(10);
   });
 });
 
@@ -80,4 +68,17 @@ describe('Bangumi 對應', () => {
   it('日文簡介不當中文用', () => {
     expect(summaryOf('これは日本語のあらすじです。主人公は学園に通う普通の少年でした。')).toBeNull();
   });
+});
+
+describe('本機搜尋（聚會時省 VNDB 次數）', () => {
+  const list = [
+    indexEntry({ id: 'v1', title: 'CLANNAD', titles: [], aliases: [], developers: [{ name: 'Key' }] }),
+    indexEntry({ id: 'v2', title: 'Senren * Banka', alttitle: '千恋＊万花', titles: [{ lang: 'zh-Hans', title: '千恋万花' }], aliases: [], developers: [{ name: 'Yuzusoft', original: 'ゆずソフト' }] }),
+  ];
+  it('忽略符號與大小寫', () => {
+    expect(searchIndex(list, '千恋万花').map(x => x.id)).toEqual(['v2']);
+    expect(searchIndex(list, 'senren banka').map(x => x.id)).toEqual(['v2']);
+  });
+  it('開發商名也找得到', () => expect(searchIndex(list, 'key')[0]).toMatchObject({ id: 'v1', match: '開發商 · Key' }));
+  it('找不到回空（交給 VNDB 查）', () => expect(searchIndex(list, 'zzz')).toEqual([]));
 });

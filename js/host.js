@@ -1,43 +1,36 @@
-// 房主端控制器：收動作、抓資料、推進時間。不碰 DOM，方便測試。
+// 房主端控制器：收動作、抓資料、計時。不碰 DOM，方便測試。
 import * as R from './room.js';
 import { fameTierPoolSizes } from './core/game.js';
 
-const HOST_ONLY = new Set(['setMode', 'setRules', 'addBot', 'removeBots', 'start', 'lobby']);
+const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby']);
 const GUESS_GRACE_MS = 20_000;
 
-// services: { pickAnswerId, fetchVisualNovel, popularList, dailyAnswerId }
-export function createController({ room, services, notify, sendError, botDelay = [15_000, 40_000], now = Date.now }) {
+// services: { pickAnswerId, fetchVisualNovel }
+export function createController({ room, services, notify, sendError, now = Date.now }) {
   const pending = new Set(); // 正在查資料的座位
-  const botAt = {};
-  let busy = false, queue = Promise.resolve(), botPool = null;
+  let busy = false, queue = Promise.resolve();
 
-  const view = id => ({ ...R.viewFor(room, id, now()), busy, pending: pending.has(id), daily: room.daily ?? null });
+  const view = id => ({ ...R.viewFor(room, id, now()), busy, pending: pending.has(id) });
 
   async function drawAnswer() {
     const exclude = room.recent;
     const keys = room.rules.comparisonKeys;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const id = room.daily
-        ? await services.dailyAnswerId(room.daily)
-        : await services.pickAnswerId(room.rules.pool, fameTierPoolSizes[room.rules.pool.fameTier], room.custom, exclude);
+    for (let attempt = 0; ; attempt++) {
+      const id = await services.pickAnswerId(room.rules.pool, fameTierPoolSizes[room.rules.pool.fameTier], room.custom, exclude);
       const vn = await services.fetchVisualNovel(id);
-      const known = keys.filter(k => vn[k] != null).length;
-      // 資料太少的作品不好猜，換一部（每日一題與自選題庫照抽到的用）
-      if (room.daily || room.custom.length || known >= Math.min(6, keys.length) || attempt === 3) return vn;
+      // 資料太少的作品不好猜，換一部（指定作品照抽到的用）
+      if (room.custom.length || attempt === 3 || keys.filter(k => vn[k] != null).length >= 6) return vn;
       exclude.unshift(id);
     }
   }
 
   async function withAnswer(seat, apply) {
-    if (busy) return;
     busy = true;
     notify();
     try {
       apply(await drawAnswer());
     } catch (e) {
       sendError(seat, e.message);
-      // 中場抓題失敗就再等一下重試
-      if (room.phase === 'round_result') room.intermissionUntil = now() + 15_000;
     }
     busy = false;
     notify();
@@ -58,7 +51,7 @@ export function createController({ room, services, notify, sendError, botDelay =
     queue = queue.then(async () => {
       try {
         const vn = await loading;
-        if (room.round !== round) throw new Error('這一局已經結束');
+        if (room.round !== round) throw new Error('這一題已經結束');
         R.guess(room, seat, vn, received);
       } catch (e) {
         sendError(seat, e.message);
@@ -71,63 +64,33 @@ export function createController({ room, services, notify, sendError, botDelay =
 
   function dispatch(seat, action) {
     if (!R.findPlayer(room, seat) || typeof action?.type !== 'string') return;
-    const isHost = seat === R.hostId(room);
-    if (HOST_ONLY.has(action.type) && !isHost) return;
-    try {
-      switch (action.type) {
-        case 'guess': return submit(seat, action.id);
-        case 'start':
-          if (busy) return;
-          if (R.startProblem(room)) return sendError(seat, R.startProblem(room));
-          return withAnswer(seat, vn => R.startMatch(room, vn, now()));
-        case 'setMode': R.setMode(room, action.mode); break;
-        case 'setRules': R.setRules(room, action.patch ?? {}); break;
-        case 'setPool': R.setPool(room, action.patch ?? {}); break;
-        case 'poolAdd': R.poolAdd(room, seat, action.item); break;
-        case 'poolRemove': R.poolRemove(room, seat, action.id); break;
-        case 'addBot': R.addBot(room); break;
-        case 'removeBots':
-          for (const p of room.players.filter(p => p.bot)) if (room.phase === 'lobby') R.leave(room, p.id, now());
-          break;
-        case 'ready': R.setReady(room, seat, action.ready); break;
-        case 'giveUp': R.giveUp(room, seat, now()); break;
-        case 'chat': R.chat(room, seat, action.text, now()); break;
-        case 'leave': R.leave(room, seat, now()); break;
-        case 'lobby': if (room.phase === 'finished') R.toLobby(room); break;
-        default: return;
+    if (HOST_ONLY.has(action.type) && seat !== R.hostId(room)) return;
+    switch (action.type) {
+      case 'guess': return submit(seat, action.id);
+      case 'start': {
+        if (busy) return;
+        const problem = R.startProblem(room);
+        if (problem) return sendError(seat, problem);
+        return withAnswer(seat, vn => R.startMatch(room, vn, now()));
       }
-    } catch (e) {
-      return sendError(seat, e.message);
+      case 'next':
+        if (busy || room.phase !== 'round_result') return;
+        return withAnswer(seat, vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
+      case 'setRules': R.setRules(room, action.patch ?? {}); break;
+      case 'setPool': R.setPool(room, action.patch ?? {}); break;
+      case 'poolAdd': R.poolAdd(room, seat, action.item); break;
+      case 'poolRemove': R.poolRemove(room, seat, action.id); break;
+      case 'leave': R.leave(room, seat); break;
+      case 'lobby': if (room.phase === 'finished') R.toLobby(room); break;
+      default: return;
     }
     notify();
   }
 
-  // 電腦玩家：隔一陣子亂猜一部熱門作品
-  function playBots(t) {
-    for (const bot of room.players.filter(p => p.bot)) {
-      const game = room.round.games[bot.id];
-      if (game?.status !== 'active' || pending.has(bot.id)) continue;
-      const key = `${room.round.deadline}:${bot.id}`;
-      botAt[key] ??= t + botDelay[0] + Math.random() * (botDelay[1] - botDelay[0]);
-      if (t < botAt[key]) continue;
-      delete botAt[key];
-      botPool ??= services.popularList(1).then(r => r.items.map(x => x.id)).catch(() => { botPool = null; return []; });
-      botPool.then(ids => {
-        const left = ids.filter(id => !game.guesses.some(g => g.visualNovelId === id));
-        if (left.length && room.round?.games[bot.id]?.status === 'active') submit(bot.id, left[Math.floor(Math.random() * left.length)]);
-      });
-    }
-  }
-
+  // 時限前送出、還在查資料的答案要算數
   function tick() {
     const t = now();
-    if (room.phase === 'active') {
-      // 時限前送出、還在查資料的答案要算數
-      if ((!pending.size || t > room.round.deadline + GUESS_GRACE_MS) && R.expire(room, t)) return notify();
-      if (t < room.round.deadline) playBots(t);
-    } else if (!busy && R.intermissionDue(room, t)) {
-      withAnswer(R.hostId(room), vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
-    }
+    if (room.phase === 'active' && (!pending.size || t > room.round.deadline + GUESS_GRACE_MS) && R.expire(room, t)) notify();
   }
 
   return { dispatch, tick, view, settled: () => queue };

@@ -59,3 +59,15 @@ export async function bangumiInfo(name, aliases = [], year = null) {
 
 // 中文譯名反查日文原名
 export const bangumiNames = async keyword => (await search(keyword)).map(x => decode(x.name));
+
+// 角色中文譯名反查日文原名
+export async function bangumiCharacterNames(keyword) {
+  try {
+    const res = await bgm.fetch('https://api.bgm.tv/v0/search/characters?limit=5', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keyword }), signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? ((await res.json()).data || []).map(c => decode(c.name)) : [];
+  } catch {
+    return [];
+  }
+}
