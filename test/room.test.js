@@ -99,7 +99,7 @@ describe('對局', () => {
     expect(room.phase).toBe('active');
     expect(R.viewFor(room, me, T + 60_000).game.guesses).toMatchObject([{ timeout: true, comparison: [] }]);
     expect(R.viewFor(room, me, T + 60_000).round.remainingMs).toBe(60_000);
-    R.expire(room, T + 480_000);
+    R.expire(room, T + 600_000);
     expect(room.round.games[me]).toMatchObject({ status: 'lost' });
     expect(room.phase).toBe('finished');
   });

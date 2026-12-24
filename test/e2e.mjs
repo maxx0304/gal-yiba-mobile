@@ -376,7 +376,7 @@ try {
   const only = await co.evaluate(() => JSON.parse(sessionStorage.getItem('host')).room.round.answer.developer);
   check(only.includes('Yuzusoft'), `指定公司：抽到的是柚子社作品（${only}）`);
   await co.locator('main > article.timeout').first().waitFor({ timeout: 45_000 });
-  check(await co.locator('.lives i.on').count() === 7 && /^0:(2|3)/.test(await co.locator('#timer').textContent()), '超時扣一次機會，重新倒數');
+  check(await co.locator('.lives i.on').count() === 9 && /^0:(2|3)/.test(await co.locator('#timer').textContent()), '超時扣一次機會，重新倒數');
   await shot(co, '20-timeout');
   check(errors.length === 0, `沒有 JavaScript 錯誤 ${errors.join(' | ')}`);
 } catch (e) {

@@ -32,7 +32,7 @@ const defaultComparisonKeys = [
 const defaultGameRules = {
   version: 1,
   mode: "race",
-  maxGuesses: 8,
+  maxGuesses: 10,
   roundTimeSeconds: 300,
   bestOf: 1,
   replayTiedRounds: false,
