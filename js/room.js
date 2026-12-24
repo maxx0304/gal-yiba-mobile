@@ -172,10 +172,13 @@ export function startMatch(room, answer, now = Date.now()) {
 }
 
 const seatNo = id => Number(String(id ?? '').slice(1));
-// 照座位順序換下一位在線上的人出題
-export function beginSetting(room) {
+// 照座位順序輪：上一位出題人之後、在線上的第一個人
+export function nextSetter(room) {
   const here = room.players.filter(p => p.online || p.id === hostId(room)).sort((a, b) => seatNo(a.id) - seatNo(b.id));
-  const next = here.find(p => seatNo(p.id) > seatNo(room.lastSetter)) ?? here[0];
+  return here.find(p => seatNo(p.id) > seatNo(room.lastSetter)) ?? here[0];
+}
+export function beginSetting(room) {
+  const next = nextSetter(room);
   Object.assign(room, { phase: 'setting', setter: next.id, lastSetter: next.id, round: null, winnerId: null });
 }
 
@@ -371,6 +374,8 @@ export function viewFor(room, id, now = Date.now()) {
     // 依先後猜中的人（只有名字公開，答案要到這一題結束才給）
     solvers: room.round?.solvers ?? [],
     setter: room.phase === 'setting' ? room.setter : room.round?.setter ?? null,
+    // 輪流出題時先讓大家知道下一題換誰
+    nextSetter: room.rules.setter === 'turns' && room.phase !== 'lobby' ? nextSetter(room)?.id ?? null : null,
     problem: room.phase === 'lobby' ? startProblem(room) : null,
   };
 }

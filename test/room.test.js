@@ -119,6 +119,7 @@ describe('對局', () => {
     expect(R.viewFor(room, host, T).round.answer.id).toBe(answer.id);
     expect(R.viewFor(room, guest, T).round.answer).toBe(null);
     R.surrender(room, guest);
+    expect(R.viewFor(room, guest, T).nextSetter).toBe(guest);
     expect(room.history[0].gains[host]).toMatchObject({ points: -1, setter: true, reason: '沒人猜中' });
     R.beginSetting(room);
     expect(room.setter).toBe(guest);

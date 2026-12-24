@@ -439,3 +439,5 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 .bubbles figcaption { font-size:.75rem; font-weight:700; padding:0 8px; border-radius:999px; background:var(--ink); color:var(--bg); }
 @media (prefers-reduced-motion:reduce) { .bubbles figure { animation:none; } }
 body.with-emotes #app main { padding-bottom:64px; }
+.roster em { font-style:normal; font-size:.7rem; font-weight:700; padding:0 6px; border-radius:999px; background:var(--accent); color:var(--accent-ink); }
+.setting .roster, .result .roster { flex:none; }

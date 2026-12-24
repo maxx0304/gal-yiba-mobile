@@ -541,6 +541,7 @@ function setting(v) {
   const what = v.rules.subject === 'char' ? '角色' : '作品';
   screen(`setting:${v.history.length}:${v.setter}`, [
     topbar('出題'),
+    roster(v),
     ctx.error ? h('p.alert', ctx.error) : null,
     h('h1.outcome', mine ? '輪到你出題' : `等 ${nameOf(v.setter)} 出題`),
     h('p.hint.center', mine ? `選一個${what}讓大家猜，這題你不猜。太簡單會扣分，拖很久才被猜中會加分。` : '選好就開始猜。'),
@@ -646,7 +647,8 @@ function roster(v) {
   const done = { won: '猜中', lost: '用完', gave_up: '投降' };
   return h('ul.roster', { 'aria-label': '目前玩家' }, v.players.map(p => h('li', {
     class: [p.id === v.you ? 'mine' : '', p.online ? '' : 'off', p.status === 'won' ? 'won' : ''].join(' ').trim(),
-  }, h('b', p.name), h('small', !p.online ? '斷線' : p.id === v.setter ? '出題' : p.status === null ? '觀看' : done[p.status] ?? `${p.count} 次`))));
+  }, h('b', p.name), h('small', !p.online ? '斷線' : p.id === v.setter ? '出題' : v.phase === 'setting' ? null : p.status === null ? '觀看' : done[p.status] ?? `${p.count} 次`),
+    p.id === v.nextSetter && p.id !== v.setter ? h('em', '下一位出題') : null)));
 }
 
 function playing(v) {
@@ -730,6 +732,7 @@ function result(v) {
 
   screen(`result:${v.round.number}`, [
     topbar(competitive ? `第 ${v.round.number} 題` : '公布答案'),
+    competitive && v.nextSetter && !done ? roster(v) : null,
     panes([h('h1.outcome', title),
     competitive && v.setter ? h('p.hint.center', `${who(v.setter)} 出的題`) : null,
     competitive ? h('p.mygain', myGain(v)) : null,
