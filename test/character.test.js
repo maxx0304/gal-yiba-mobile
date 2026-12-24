@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as R from '../js/room.js';
 import { toCharacter, compareCharacter, characterGuess, mergeTags, CHAR_KEYS } from '../js/character.js';
-import { workTags } from '../js/styles.js';
+import { workTags, HEROINE_WORDS } from '../js/styles.js';
 import { clueFor } from '../js/clues.js';
 import { demo } from './fixtures.js';
 
@@ -62,6 +62,13 @@ describe('作品性質', () => {
     const works = [{ id: 'v1', role: 'side' }, { id: 'v2', role: 'primary' }];
     const out = mergeTags(works, [{ id: 'v1', tags: [tag('g1', 3), tag('g9', 3, 2)] }, { id: 'v2', tags: [tag('g2', 2)] }]);
     expect(out.map(t => t.id)).toEqual(['g2', 'g1']);
+  });
+});
+
+describe('作品性質不混入女主屬性', () => {
+  it('白髮、雙馬尾這類不算作品性質', () => {
+    expect(['白髮', '雙馬尾', '傲嬌'].every(t => HEROINE_WORDS.has(t))).toBe(true);
+    expect(HEROINE_WORDS.has('奇幻')).toBe(false);
   });
 });
 

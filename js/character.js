@@ -3,7 +3,7 @@ import { post, cached, safeImage, chineseTitle } from './vndb.js';
 import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
-import { workTags } from './styles.js';
+import { workTags, HEROINE_WORDS } from './styles.js';
 import { bangumiInfo, bangumiAppearances } from './bangumi.js';
 
 // 特徵中譯：自己的小表優先（用詞順口），其餘用詞庫；兩邊都沒有的不顯示
@@ -114,7 +114,7 @@ async function genreOf(works, vns) {
   const year = Number(work.released?.slice(0, 4)) || null;
   const names = [work.title, ...(work.titles ?? []).map(t => t.title)];
   const bangumi = await bangumiInfo(work.alttitle || work.title, names, year).catch(() => null);
-  return workTags(mergeTags(works, vns), bangumi?.tags)?.map(t => toTraditional(t)) ?? null;
+  return workTags(mergeTags(works, vns), bangumi?.tags)?.filter(t => !HEROINE_WORDS.has(t)).map(t => toTraditional(t)) ?? null;
 }
 
 export const fetchCharacter = id => cached(`char:${id}`, async () => {
