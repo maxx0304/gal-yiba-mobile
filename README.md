@@ -1,5 +1,7 @@
 # 旮一把（手機版）
 
+**[開始玩](https://maxx0304.github.io/gal-yiba-mobile/)**
+
 視覺小說猜謎的手機網頁版。改自 [komariChikaA/gal-yiba](https://github.com/komariChikaA/gal-yiba)（MIT）。
 
 系統藏一部作品，每猜一部就看到開發商、髮色、評分、票數、年份、時長、平台、標籤等哪些相同、接近或不同，靠線索在 8 次內猜中。
