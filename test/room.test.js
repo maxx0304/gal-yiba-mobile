@@ -144,6 +144,16 @@ describe('對局', () => {
     R.startRound(room, other, T);
     expect(R.viewFor(room, late.id, T).game.status).toBe('active');
   });
+  it('同一支手機換暱稱、離開再回來，分數都還在', () => {
+    const { room, ids: [host, guest] } = lobby('race', ['房主', '小明', '小華']);
+    R.startMatch(room, answer, T);
+    R.guess(room, guest, answer, T);
+    const score = room.scores[guest];
+    const key = R.findPlayer(room, guest).key;
+    R.leave(room, guest);
+    const back = R.join(room, key, '改名了');
+    expect([back.id, back.name, room.scores[guest]]).toEqual([guest, '改名了', score]);
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);

@@ -39,7 +39,12 @@ export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
     let pid = null;
     conn.on('data', msg => {
       if (typeof msg?.pid !== 'string' || msg.pid.length < 8 || msg.pid.length > 40) return;
-      if (!pid) { pid = msg.pid; conns.get(pid)?.close(); conns.set(pid, conn); }
+      if (!pid) {
+        pid = msg.pid;
+        const old = conns.get(pid);
+        conns.set(pid, conn);
+        if (old?.open) { old.send({ type: 'replaced' }); setTimeout(() => old.close(), 300); }
+      }
       else if (msg.pid !== pid) return; // 一條連線只能代表一個玩家
       if (conns.get(pid) !== conn) return;
       seen.set(pid, Date.now());

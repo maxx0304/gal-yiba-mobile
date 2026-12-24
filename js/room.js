@@ -45,8 +45,9 @@ const cleanName = name => String(name ?? '').trim().slice(0, 12) || '無名';
 export function join(room, key, name) {
   const old = findByKey(room, key);
   if (old) {
+    // 同一支手機就是同一個人：換暱稱也沿用座位和分數
     old.online = true;
-    if (room.phase === 'lobby') old.name = cleanName(name);
+    old.name = cleanName(name);
     return old;
   }
   if (room.phase !== 'lobby') {
@@ -66,12 +67,13 @@ export function join(room, key, name) {
   room.seats[key] = id;
   const player = { id, key, online: true, name: cleanName(name) };
   room.players.push(player);
-  room.scores[id] = 0;
+  room.scores[id] = room.gone?.[id] ?? 0;   // 離開又回來，分數接著算
   return player;
 }
 
 function remove(room, id) {
   room.players = room.players.filter(p => p.id !== id);
+  (room.gone ??= {})[id] = room.scores[id] ?? 0;
   delete room.scores[id];
   if (room.round) {
     delete room.round.games[id];
@@ -215,6 +217,7 @@ function submitCharacter(room, game, character) {
 function resetScores(room) {
   room.scores = Object.fromEntries(room.players.map(p => [p.id, 0]));
   room.history = [];
+  room.gone = {};
   room.roundsPlayed = 0;
   room.matchWinnerIds = [];
 }

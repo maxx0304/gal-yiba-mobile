@@ -17,21 +17,17 @@ const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
   set: (s, k, v) => { try { s.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式 */ } },
 };
-// 這支手機（這個分頁）的私密識別碼：重新整理後接回原本座位
-const pid = store.get(sessionStorage, 'pid') || newCode() + newCode() + newCode();
+// 這支手機的私密識別碼，房主靠它認人。存在 localStorage，關掉分頁、重點連結都還是同一個人；
+// sessionStorage 讓這個分頁重新整理時沿用同一個
+const pid = store.get(sessionStorage, 'pid') || store.get(localStorage, 'pid') || newCode() + newCode() + newCode();
 store.set(sessionStorage, 'pid', pid);
+store.set(localStorage, 'pid', pid);
 // 分頁被關掉也能回到房間：另外在 localStorage 留一份，6 小時內有效
 const KEEP_MS = 6 * 3600_000;
 const remember = data => store.set(localStorage, 'last', { ...data, at: Date.now() });
 const lastRoom = () => { const x = store.get(localStorage, 'last'); return x && Date.now() - x.at < KEEP_MS ? x : null; };
 const forgetRoom = () => { try { localStorage.removeItem('last'); } catch { /* 無痕模式 */ } };
 let link = null; // 目前的連線，切回畫面時叫它立刻重連
-// 座位也記在 cookie（房間碼.識別碼），同一支手機再進來認得出是同一個人
-const seatCookie = {
-  get: () => { const [code, key] = (document.cookie.match(/(?:^|; )gy_seat=([^;]*)/)?.[1] ?? '').split('.'); return { code, key }; },
-  set: (code, key) => { document.cookie = `gy_seat=${code}.${key}; Max-Age=${KEEP_MS / 1000}; Path=${location.pathname}; SameSite=Lax`; },
-};
-
 const services = { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
 let deadlines = {};               // 每個人這次作答的截止時間，用自己手機的時鐘倒數
@@ -299,9 +295,7 @@ function startGuest(code, name) {
   const stop = () => { closeSheets(); net.destroy(); link = null; sessionStorage.removeItem('guest'); forgetRoom(); };
   // 同一間房再進來，用原本的識別碼接回座位
   const before = lastRoom();
-  const seat = seatCookie.get();
-  const key = seat.code === code && seat.key ? seat.key : !before?.host && before?.code === code ? before.key : pid;
-  seatCookie.set(code, key);
+  const key = !before?.host && before?.code === code ? before.key : pid;
   const cancel = () => { stop(); home(); };
   ctx = {
     host: false, local: false,
@@ -333,6 +327,8 @@ function startGuest(code, name) {
   link = net = joinPeer(code, key, name, {
     onStatus: s => { status = s; if (view) redraw(); else connecting(status, cancel); },
     onMessage: m => {
+      // 同一支手機在別的分頁開了同一間房：這邊停下來，座位留給新的那一頁
+      if (m.type === 'replaced') { closeSheets(); net.destroy(); link = null; sessionStorage.removeItem('guest'); return home('這個房間已經在另一個分頁打開了'); }
       if (m.type === 'full') { stop(); return home(m.text || '加不進這個房間'); }
       if (m.type === 'closed') { stop(); return home('房主解散了房間'); }
       if (m.type === 'error') return toast(m.text);
