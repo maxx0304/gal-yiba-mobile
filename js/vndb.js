@@ -101,15 +101,59 @@ export function loadIndex() {
 }
 export function resetIndex() { index.length = 0; loading = null; filling = null; }
 
-export function searchIndex(list, query) {
-  const q = searchKey(query);
-  if (!q) return [];
+// 模糊比對：容許打錯、漏打、多打、相鄰兩字顛倒。字太少就不猜
+export const typoBudget = q => (q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0);
+// q 和 name 裡最像的那一段差幾個字
+export function typoDistance(q, name) {
+  let before = [], prev = new Array(name.length + 1).fill(0);
+  for (let i = 1; i <= q.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= name.length; j++) {
+      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (q[i - 1] === name[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && q[i - 1] === name[j - 2] && q[i - 2] === name[j - 1]) d = Math.min(d, before[j - 2] + 1);
+      cur.push(d);
+    }
+    before = prev;
+    prev = cur;
+  }
+  return Math.min(...prev);
+}
+// 差幾個字（完全包含是 0）；超過容許值回 Infinity
+export function nearness(q, names) {
+  if (!q) return Infinity;
+  if (names.some(n => n.includes(q))) return 0;
+  const budget = typoBudget(q);
+  let best = Infinity;
+  if (budget) for (const n of names) {
+    if (n.length < q.length - budget) continue;
+    const d = typoDistance(q, n);
+    if (d <= budget && d < best) best = d;
+  }
+  return best;
+}
+
+const asDev = e => ({ ...e.item, match: `開發商：${e.dev}` });
+function exactMatches(list, q) {
   const byTitle = list.filter(e => e.names.some(n => n.includes(q)));
   const rank = e => (e.names.includes(q) ? 0 : e.names.some(n => n.startsWith(q)) ? 1 : 2);
   byTitle.sort((a, b) => rank(a) - rank(b));
   const seen = new Set(byTitle);
   const byDev = list.filter(e => !seen.has(e) && e.devs.some(n => n.startsWith(q)));
-  return [...byTitle.map(e => e.item), ...byDev.map(e => ({ ...e.item, match: `開發商：${e.dev}` }))];
+  return [...byTitle.map(e => e.item), ...byDev.map(asDev)];
+}
+function fuzzyMatches(list, q) {
+  const near = key => list.map(e => [nearness(q, e[key]), e]).filter(x => x[0] < Infinity)
+    .sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const byTitle = near('names');
+  const seen = new Set(byTitle);
+  return [...byTitle.map(e => e.item), ...near('devs').filter(e => !seen.has(e)).map(asDev)];
+}
+// 有照字面對得上的就只給那些，完全沒有才放寬到打錯字
+export function searchIndex(list, query) {
+  const q = searchKey(query);
+  if (!q) return [];
+  const exact = exactMatches(list, q);
+  return exact.length ? exact : fuzzyMatches(list, q);
 }
 
 const remoteSearch = (text, page) => post('vn', {
@@ -155,15 +199,23 @@ const allMatches = async query => {
   await loadIndex().then(fillIndex, () => {});
   return matchesFor(query, index.length);
 };
+const dedupe = (items, key) => [...new Map(items.map(x => [x[key], x])).values()];
 const matchesFor = (query, size) => cached(`s:${size}:${query}`, async () => {
-  const local = searchIndex(index, query);
+  const q = searchKey(query);
+  const exact = q ? exactMatches(index, q) : [];
+  const near = q && !exact.length ? fuzzyMatches(index, q) : [];
+  const local = exact.length ? exact : near;
   // 作品名已經對到很多筆，就不是在找公司，省一次查詢（同一個 Wi-Fi 共用 VNDB 額度）
   const titleHits = local.filter(x => !x.match).length;
   const companies = titleHits >= 5 ? null : () => cached(`co:${query}`, () => companyWorks(query, titleHits)).catch(() => []);
-  if (local.length) return { items: local, companies };
-  // 本機沒有：公司或冷門作品，只能等查詢回來
+  if (exact.length) return { items: exact, companies };
+  // 本機沒有照字面對得上的：公司或冷門作品，只能等查詢回來
   const works = companies ? await companies() : [];
-  return { items: works.length ? works : await remoteList(query), companies: null };
+  if (!near.length) return { items: works.length ? works : await remoteList(query), companies: null };
+  // 猜到了可能的打錯字；遠端回來的只留名字像的，不讓無關的混進來
+  const remote = works.length ? works : (await remoteList(query).catch(() => []))
+    .filter(x => nearness(q, [x.title, x.original].map(searchKey)) < Infinity);
+  return { items: dedupe([...near, ...remote], 'id'), companies: null };
 });
 
 export async function searchList(query, page = 1) {
@@ -198,15 +250,49 @@ async function findCharacters(text) {
   return r.results.map(c => characterItem(c)).filter(Boolean);
 }
 
-export const searchCharacters = query => cached(`c:${query}`, async () => {
+// 打的像作品名（含打錯字）就把那部作品的角色列出來
+async function charactersOfWorks(q) {
+  if (q.length < 3) return [];
+  await loadIndex().then(fillIndex, () => {});
+  const ids = index.map(e => [nearness(q, e.names), e]).filter(x => x[0] < Infinity)
+    .sort((a, b) => a[0] - b[0]).slice(0, 2).map(x => x[1].item.id);
+  if (!ids.length) return [];
+  const each = ids.map(id => ['vn', '=', byId(id)]);
+  const r = await post('character', { filters: each.length > 1 ? ['or', ...each] : each[0], fields: CHAR_FIELDS, results: 100 });
+  const role = c => Math.min(...(c.vns ?? []).filter(v => ids.includes(v.id) && v.spoiler === 0)
+    .map(v => ROLES.indexOf(v.role)).filter(i => i >= 0), ROLES.length);
+  return r.results.filter(c => role(c) < ROLES.length).sort((a, b) => role(a) - role(b))
+    .map(c => characterItem(c, ids)).filter(Boolean);
+}
+
+async function charactersByName(query) {
   for (const text of new Set([query, toSimplified(query)])) {
     const items = await findCharacters(text);
-    if (items.length) return { items, more: false };
+    if (items.length) return items;
   }
   // 中文譯名：先問 Bangumi 日文原名，再回 VNDB 查
   const items = [];
   for (const name of (await bangumiCharacterNames(query)).slice(0, 3)) items.push(...await findCharacters(name));
-  return { items: [...new Map(items.map(x => [x.key, x])).values()], more: false };
+  return items;
+}
+
+const nameGap = (q, c) => nearness(q, [c.title, c.sub].map(searchKey).filter(Boolean));
+const likeName = (q, c) => nameGap(q, c) < Infinity;
+
+export const searchCharacters = query => cached(`c:${query}`, async () => {
+  const q = searchKey(query);
+  const cast = await charactersOfWorks(q).catch(() => []);
+  let named = await charactersByName(query).catch(e => { if (!cast.length) throw e; return []; });
+  // 已經認出是哪部作品時，名字不像的查詢結果多半無關
+  // 名字照字面對得上的排前面，只是「有點像」的排在那部作品的角色後面
+  let items = named;
+  if (cast.length) items = [...named.filter(c => nameGap(q, c) === 0), ...cast, ...named.filter(c => nameGap(q, c) > 0 && likeName(q, c))];
+  // 名字打錯：用前半段再查一次，挑名字像的
+  if (!items.length && typoBudget(q)) {
+    const head = [...query.trim()].slice(0, Math.ceil([...query.trim()].length / 2)).join('');
+    items = (await findCharacters(head)).filter(c => likeName(q, c));
+  }
+  return { items: dedupe(items, 'key'), more: false };
 });
 
 // ── 單部作品的完整比較資料 ──
@@ -368,8 +454,14 @@ async function loadVisualNovel(id) {
 }
 
 export const searchDevelopers = query => cached(`p:${query}`, async () => {
-  const r = await post('producer', { filters: ['search', '=', query], fields: 'name,original', results: 15 });
-  return r.results;
+  const find = text => post('producer', { filters: ['search', '=', text], fields: 'name,original', results: 15 });
+  const r = await find(query);
+  if (r.results.length) return r.results;
+  // 公司名打錯：從熱門作品的開發商裡找最像的
+  await loadIndex().then(fillIndex, () => {});
+  const q = searchKey(query);
+  const [best] = index.map(e => [nearness(q, e.devs), e]).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]);
+  return best ? (await find(best[1].dev)).results : [];
 });
 
 // ── 抽答案 ──

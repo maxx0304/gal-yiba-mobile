@@ -81,6 +81,10 @@ describe('本機搜尋（聚會時省 VNDB 次數）', () => {
     expect(searchIndex(list, 'senren banka').map(x => x.id)).toEqual(['v2']);
   });
   it('開發商名也找得到', () => expect(searchIndex(list, 'key')[0]).toMatchObject({ id: 'v1', match: '開發商：Key' }));
+  it('打錯、漏打、顛倒一個字母也找得到', () => {
+    for (const q of ['senren bnka', 'senren bankaa', 'senren abnka', 'senrem banka']) expect(searchIndex(list, q).map(x => x.id)).toEqual(['v2']);
+  });
+  it('太短的字不猜', () => expect(searchIndex(list, 'kex')).toEqual([]));
   it('找不到回空（交給 VNDB 查）', () => expect(searchIndex(list, 'zzz')).toEqual([]));
 });
 
