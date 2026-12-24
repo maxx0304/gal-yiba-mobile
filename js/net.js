@@ -56,7 +56,7 @@ export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
 
 // 網路擋住手機互連時，PeerJS 不會回任何錯誤，只會一直停在「連線中」
 const SLOW_MS = 15_000;
-const SLOW_TEXT = '一直連不上房主。請確認房主的畫面開著，雙方改連同一個 Wi-Fi 或手機熱點；如果是在 LINE 等 App 裡開的，改用 Safari 或 Chrome。仍在重試…';
+const SLOW_TEXT = '一直連不上房主。有開 Cloudflare WARP 或其他 VPN 請先關掉；再確認房主的畫面開著，雙方改連同一個 Wi-Fi 或手機熱點；如果是在 LINE 等 App 裡開的，改用 Safari 或 Chrome。仍在重試…';
 
 export function joinPeer(code, pid, name, { onMessage, onStatus }) {
   let peer, conn, timer, slow, lastPong = 0, stopped = false;

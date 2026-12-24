@@ -13,14 +13,26 @@ function setup({ delays = {} } = {}) {
   const room = R.createRoom('ABCDE', 'race');
   const host = R.join(room, 'secret-key-0', '房主').id;
   const guest = R.join(room, 'secret-key-1', '小明').id;
+  const emotes = [];
   const control = createController({
-    room, services, now: () => time, notify: () => {}, sendError: (id, text) => errors.push([id, text]),
+    room, services, now: () => time, notify: () => {}, emote: (seat, id) => emotes.push([seat, id]), sendError: (id, text) => errors.push([id, text]),
   });
-  return { room, host, guest, control, errors, advance: ms => { time += ms; } };
+  return { room, host, guest, control, errors, emotes, advance: ms => { time += ms; } };
 }
 const flush = () => new Promise(r => setTimeout(r, 30));
 
 describe('房主控制器', () => {
+  it('表情只轉發、不改房間，太快或編號不對的不算', () => {
+    const { room, guest, control, emotes, advance } = setup();
+    const before = JSON.stringify(room);
+    control.dispatch(guest, { type: 'emote', id: 3 });
+    control.dispatch(guest, { type: 'emote', id: 4 });
+    advance(2000);
+    control.dispatch(guest, { type: 'emote', id: 99 });
+    control.dispatch(guest, { type: 'emote', id: 5 });
+    expect(emotes).toEqual([[guest, 3], [guest, 5]]);
+    expect(JSON.stringify(room)).toBe(before);
+  });
   it('只有房主能開始和換下一題', async () => {
     const { room, guest, host, control } = setup();
     control.dispatch(guest, { type: 'start' });

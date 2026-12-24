@@ -16,7 +16,8 @@ export function cleanData(data, id) {
 }
 
 // services: { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter }
-export function createController({ room, services, notify, sendError, now = Date.now, dataWait = DATA_WAIT_MS }) {
+export function createController({ room, services, notify, sendError, emote = () => {}, now = Date.now, dataWait = DATA_WAIT_MS }) {
+  const emoted = new Map(); // 座位 -> 上次按表情的時間
   const awaiting = new Map(); // 座位 -> 等他把查到的資料送來
   const pending = new Set(); // 正在查資料的座位
   let busy = false, queue = Promise.resolve();
@@ -141,6 +142,11 @@ export function createController({ room, services, notify, sendError, now = Date
         if (room.rules.setter === 'turns') { R.beginSetting(room); break; }
         return withAnswer(seat, vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
       case 'setAnswer': return setAnswer(seat, action.id);
+      case 'emote':
+        // 不改房間狀態，只轉給大家；同一人 1.5 秒內只算一次
+        if (!Number.isInteger(action.id) || action.id < 1 || action.id > 20 || now() - (emoted.get(seat) ?? -Infinity) < 1500) return;
+        emoted.set(seat, now());
+        return emote(seat, action.id);
       case 'skipSetter':
         if (busy || room.phase !== 'setting') return;
         R.beginSetting(room);

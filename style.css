@@ -116,8 +116,8 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 #timer { font-size:1.5rem; font-variant-numeric:tabular-nums; min-width:3.2em; }
 #timer.low { color:var(--accent); }
 .lives { flex:1; }
-.lives span { display:flex; flex-wrap:wrap; gap:3px; }
-.lives i { flex:none; width:10px; height:10px; border-radius:50%; background:var(--line); }
+.lives span { display:flex; flex-wrap:wrap; gap:2px; }
+.lives i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--line); }
 .lives i.on { background:var(--accent); }
 .lives small { color:var(--muted); font-size:.75rem; }
 .play-head .help { width:44px; min-height:44px; border-radius:var(--radius-input); padding:0; font-weight:700; }
@@ -416,3 +416,26 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 .series { margin:0 0 8px; padding:6px 10px; border-radius:var(--radius-input); background:var(--partial); color:var(--partial-ink); font-size:.85rem; font-weight:700; overflow-wrap:anywhere; }
 .surrender { background:oklch(52% 0.2 27); border-color:oklch(42% 0.17 27); color:oklch(98% 0.01 27); font-weight:700; }
 .invite .share { margin-top:6px; min-height:44px; background:var(--accent); border-color:var(--accent-edge); color:var(--accent-ink); font-weight:700; }
+/* 對局中的玩家列：一行、可左右滑 */
+.roster { display:flex; gap:6px; overflow-x:auto; padding:6px 0 2px; scrollbar-width:none; }
+.roster li { flex:none; display:flex; align-items:baseline; gap:4px; padding:2px 10px; border:1px solid var(--line); border-radius:999px; background:var(--surface); font-size:.8rem; }
+.roster b { max-width:7em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.roster small { color:var(--muted); }
+.roster li.mine { border-color:var(--accent); }
+.roster li.won { background:var(--exact); color:var(--exact-ink); }
+.roster li.won small { color:inherit; }
+.roster li.off { opacity:.5; }
+.play-top .roster { padding-left:16px; padding-right:16px; }
+/* 表情貼圖：按鈕在左下角，收到的貼圖從右側冒出，不擋點擊 */
+.emotes { position:fixed; z-index:6; left:12px; bottom:calc(84px + env(safe-area-inset-bottom)); }
+.emote-toggle { min-height:44px; padding:0 16px; border-radius:999px; box-shadow:0 4px 16px var(--scrim); font-weight:700; }
+.emote-panel { position:absolute; left:0; bottom:52px; width:min(320px, calc(100vw - 24px)); display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 24px var(--scrim); max-height:50dvh; overflow-y:auto; }
+.emote-panel[hidden] { display:none; }
+.emote-panel button { min-height:0; padding:2px; border:0; background:none; }
+.emote-panel img { display:block; width:100%; aspect-ratio:1; object-fit:contain; }
+.bubbles { position:fixed; z-index:9; right:8px; top:96px; display:flex; flex-direction:column; align-items:flex-end; gap:6px; pointer-events:none; }
+.bubbles figure { display:flex; flex-direction:column; align-items:center; animation:enter .18s ease-out; }
+.bubbles img { width:96px; height:96px; object-fit:contain; border-radius:12px; }
+.bubbles figcaption { font-size:.75rem; font-weight:700; padding:0 8px; border-radius:999px; background:var(--ink); color:var(--bg); }
+@media (prefers-reduced-motion:reduce) { .bubbles figure { animation:none; } }
+body.with-emotes #app main { padding-bottom:64px; }

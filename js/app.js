@@ -1,6 +1,7 @@
 // 畫面與連線。主畫面整個重畫；需要打字或捲動的面板（搜尋、設定、聊天）是獨立的 sheet，不受重畫影響。
 import * as R from './room.js';
 import { createController } from './host.js';
+import { mountEmotes, unmountEmotes, showEmote } from './emote.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
 import { pickAnswerId, fetchVisualNovel, searchDevelopers, loadIndex } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
@@ -140,6 +141,8 @@ function home(error) {
   closeNotice();
   stage = '';
   present = null;
+  unmountEmotes();
+  document.body.classList.remove('with-emotes');
   resetPlay();
   view = ctx = null;
   drawnKey = '';
@@ -211,7 +214,11 @@ function startHost({ name, mode = 'race', saved = null, code = newCode(), key = 
     if (!p) return;
     if (seat === me.id) toast(text); else net?.send(p.key, { type: 'error', text });
   };
-  const control = createController({ room, services, notify: update, sendError });
+  const emote = (from, id) => {
+    for (const p of room.players) if (p.key && p.id !== me.id && p.online) net?.send(p.key, { type: 'emote', from, id });
+    showEmote(from === me.id ? '你' : nameOf(from), id);
+  };
+  const control = createController({ room, services, notify: update, sendError, emote });
   hostCleanup = () => net?.destroy();
 
   ctx = {
@@ -330,6 +337,7 @@ function startGuest(code, name) {
       if (m.type === 'closed') { stop(); return home('房主解散了房間'); }
       if (m.type === 'error') return toast(m.text);
       if (m.type === 'view') show(m.view);
+      if (m.type === 'emote') showEmote(m.from === view?.you ? '你' : nameOf(m.from), m.id);
     },
   });
   keepAwake();
@@ -481,7 +489,7 @@ function lobby(v) {
     const q = window.qrcode(0, 'M'); q.addData(url); q.make();
     invite = h('section.card.invite',
       h('img.qr', { src: q.createDataURL(5, 8), alt: '加入房間的 QR code' }),
-      h('div', h('small', '朋友用相機掃一下'), h('small', '或在首頁輸入'), h('strong.room-code', v.code),
+      h('div', h('small', '朋友用相機掃一下'), h('small', '或在首頁輸入'), h('strong.room-code', v.code), h('small.vpn', '進不來先關掉 VPN（WARP）'),
         button('分享房間連結', () => shareRoom(url), { class: 'share' })));
   }
   const players = ctx.local ? null : h('section',
@@ -637,6 +645,14 @@ function openStandings() {
   });
 }
 
+// 對局中直接看得到房裡有誰、各自猜到第幾次
+function roster(v) {
+  const done = { won: '猜中', lost: '用完', gave_up: '投降' };
+  return h('ul.roster', { 'aria-label': '目前玩家' }, v.players.map(p => h('li', {
+    class: [p.id === v.you ? 'mine' : '', p.online ? '' : 'off', p.status === 'won' ? 'won' : ''].join(' ').trim(),
+  }, h('b', p.name), h('small', !p.online ? '斷線' : p.id === v.setter ? '出題' : p.status === null ? '觀看' : done[p.status] ?? `${p.count} 次`))));
+}
+
 function playing(v) {
   const people = watchable(v);
   if (watching && people.some(p => p.id === watching)) return spectate(v, people);
@@ -668,7 +684,7 @@ function playing(v) {
   }
 
   const fixed = playTop(v);
-  fixed.head.replaceChildren(header);
+  fixed.head.replaceChildren(header, ...(ctx.local ? [] : [roster(v)]));
   fixed.tabs.replaceChildren(...(wide.matches ? [] : [choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })]));
   const records = [start, [...guesses].reverse().map(g => guessCard(g))];
   const board = title => clueBoard(v.rules.comparisonKeys, guesses, title);
@@ -784,6 +800,9 @@ function redraw() {
     if (newcomers.length) toast(`${newcomers.map(p => p.name).join('、')} 加入了遊戲`);
   }
   present = new Set(view.players.map(p => p.id));
+  if (ctx.local) unmountEmotes();
+  else mountEmotes(id => ctx?.send({ type: 'emote', id }));
+  document.body.classList.toggle('with-emotes', !ctx.local);
   const now = `${view.phase}:${view.round?.number ?? 0}`;
   // 只通知「這支手機看著的那一題」新增的猜中者（重新整理回來不重播）
   const following = !ctx.local && stage === `active:${view.round?.number}`;

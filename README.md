@@ -55,4 +55,6 @@
     npm run e2e     # 多支模擬手機跑完整對局（需全域安裝 playwright，且能連到 VNDB／Bangumi）
 
 ## 授權
+`assets/stickers/` 的表情貼圖由本專案維護者提供，著作權屬原作者／原公司，不在 MIT 授權範圍內；權利人要求時移除。
+
 程式碼 MIT；資料仍屬原平台，見 [授權與資料](docs/LICENSING.md)。
