@@ -113,12 +113,16 @@ function home(error) {
   screenName = '';
   const mascot = homeCharacter();
   screen('home', [
-    h('header.hero', mascot.figure, h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'), mascot.sample),
+    themeButton({ corner: true }),
+    h('header.hero', h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'), mascot.sample),
     error ? h('p.alert', { role: 'alert' }, error) : null,
     friends,
-    invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
-    button('怎麼玩？', howTo, { class: 'link center' }),
-    h('footer.foot', themeButton(), clubBadge(), credit()),
+    // 右下角是隨機角色
+    h('div.lower',
+      invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
+      button('怎麼玩？', howTo, { class: 'link center' }),
+      mascot.figure),
+    h('footer.foot', clubBadge(), credit()),
   ]);
 }
 

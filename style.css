@@ -63,12 +63,13 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 
 /* 首頁 */
 .hero { text-align:center; padding:8px 0 6px; }
-/* 高度先佔好，圖載入時版面不跳 */
-.mascot { height:138px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
-.mascot img { height:118px; width:auto; max-width:70%; object-fit:contain; border-radius:var(--radius); }
-.mascot figcaption { font-size:.72rem; color:var(--muted); line-height:1.3; }
+/* 隨機角色放右下角；按鈕維持置中，角色另外定位不會擠到它們 */
+.lower { position:relative; display:flex; flex-direction:column; align-items:center; min-height:158px; }
+.mascot { position:absolute; right:0; top:0; width:112px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+.mascot img { height:138px; max-width:100%; object-fit:contain; border-radius:var(--radius); }
+.mascot figcaption { font-size:.7rem; color:var(--muted); line-height:1.3; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.home main { position:relative; }
 .foot { margin-top:auto; display:flex; flex-direction:column; align-items:center; }
-.link.theme { align-self:center; font-size:.85rem; }
 .foot .credit { padding-top:0; }
 .club { display:flex; justify-content:center; align-items:center; gap:4px; }
 .club img { border-radius:50%; display:block; }
@@ -300,3 +301,16 @@ details .board-scroll { border:0; }
 .done-clock { font-size:1.5rem; min-width:3.2em; color:var(--muted); }
 .guess.timeout header { margin:0; }
 .guess.timeout b { color:var(--muted); }
+/* VNDB 圖片不給網頁讀像素，沒辦法真的去背：淺色時用相乘混色讓白底融進背景，深色時柔化邊緣 */
+.mascot img { mix-blend-mode:multiply; border-radius:0; }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) .mascot img { mix-blend-mode:normal; mask-image:radial-gradient(closest-side,#000 72%,transparent 100%); }
+}
+:root[data-theme=dark] .mascot img { mix-blend-mode:normal; mask-image:radial-gradient(closest-side,#000 72%,transparent 100%); }
+/* 深色／淺色圖示開關 */
+.theme { position:relative; display:grid; grid-template-columns:1fr 1fr; place-items:center; width:68px; min-height:36px; height:36px; padding:0; border-radius:999px; background:var(--soft); color:var(--muted); font-size:1rem; line-height:1; align-self:center; flex:none; }
+.theme span { position:relative; z-index:1; }
+.theme i { position:absolute; top:3px; left:3px; width:28px; height:28px; border-radius:50%; background:var(--surface); box-shadow:var(--shadow); transition:transform .18s ease-out; }
+.theme[aria-checked=true] i { transform:translateX(32px); }
+.theme[aria-checked=false] span:first-child, .theme[aria-checked=true] span:nth-child(2) { color:var(--accent); }
+.theme.corner { position:absolute; top:12px; right:12px; }
