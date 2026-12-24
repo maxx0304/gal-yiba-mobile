@@ -62,7 +62,11 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:16px; display:flex; flex-direction:column; gap:10px; }
 
 /* 首頁 */
-.hero { text-align:center; padding:28px 0 6px; }
+.hero { text-align:center; padding:8px 0 6px; }
+/* 高度先佔好，圖載入時版面不跳 */
+.mascot { height:138px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
+.mascot img { height:118px; width:auto; max-width:70%; object-fit:contain; border-radius:var(--radius); }
+.mascot figcaption { font-size:.72rem; color:var(--muted); line-height:1.3; }
 .foot { margin-top:auto; display:flex; flex-direction:column; align-items:center; }
 .link.theme { align-self:center; font-size:.85rem; }
 .foot .credit { padding-top:0; }
