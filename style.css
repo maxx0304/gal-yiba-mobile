@@ -181,7 +181,7 @@ dt { color:var(--muted); } dd { overflow-wrap:anywhere; }
 .story { white-space:pre-line; font-size:.9rem; margin-bottom:8px; }
 
 /* 面板 */
-.scrim { position:fixed; inset:0; z-index:5; background:var(--scrim); display:flex; align-items:flex-end; justify-content:center; }
+.scrim { position:fixed; inset:0; z-index:9; background:var(--scrim); display:flex; align-items:flex-end; justify-content:center; }
 .sheet { width:100%; max-width:480px; max-height:88dvh; background:var(--bg); border-radius:var(--radius) 22px 0 0; display:flex; flex-direction:column; }
 .sheet.full { height:100dvh; max-height:100dvh; border-radius:0; }
 .sheet > header { display:flex; justify-content:space-between; align-items:center; padding:10px 8px 6px 16px; }
