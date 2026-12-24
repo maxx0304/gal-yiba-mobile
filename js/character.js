@@ -93,11 +93,11 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
 export const workCharacters = vnId => cached(`work:${vnId}`, async () => {
   const r = await post('character', {
     filters: ['and', ['vn', '=', byId(vnId)], ['or', ['role', '=', 'main'], ['role', '=', 'primary'], ['role', '=', 'side']]],
-    fields: `name,original,image.url,image.sexual,image.violence,${WORK_FIELDS}`, results: 100,
+    fields: `name,original,image.url,image.sexual,image.violence,traits.id,${WORK_FIELDS}`, results: 100,
   });
   const rows = r.results.map(c => {
     const at = openWorks(c).find(v => v.id === vnId);
-    return at && { id: c.id, title: c.original || c.name, image: safeImage(c.image, 'url'), rank: ROLES.indexOf(at.role), modest: (c.image?.sexual ?? 1) < 0.1 };
+    return at && { id: c.id, title: c.original || c.name, image: safeImage(c.image, 'url'), rank: ROLES.indexOf(at.role), modest: (c.image?.sexual ?? 1) === 0, detail: c.traits?.length ?? 0 };
   }).filter(x => x && x.rank <= 2);
   return rows.sort((a, b) => a.rank - b.rank || !!b.image - !!a.image);
 });

@@ -114,7 +114,7 @@ function home(error) {
   const mascot = homeCharacter();
   screen('home', [
     h('div.corner', button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }), themeButton()),
-    h('header.hero', h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'), mascot.figure, mascot.sample),
+    h('header.hero', h('h1', '旮一把'), mascot.figure, mascot.sample),
     error ? h('p.alert', { role: 'alert' }, error) : null,
     friends,
     invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
