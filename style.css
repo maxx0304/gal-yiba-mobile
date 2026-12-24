@@ -208,3 +208,12 @@ summary small { margin-left:auto; margin-right:8px; color:var(--muted); font-wei
 summary small + ::after, summary:has(small)::after { margin-left:0; }
 .legend .val { min-width:7em; justify-content:center; }
 .guess header .cover { width:36px; height:50px; }
+
+.announce { position:fixed; inset:0; z-index:8; background:var(--scrim); display:grid; place-items:center; padding:24px; }
+.announce > div { width:100%; max-width:320px; background:var(--surface); border-radius:var(--radius); padding:20px 16px 16px; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; animation:pop .18s ease-out; }
+.announce h2 { font-size:1.3rem; line-height:1.4; overflow-wrap:anywhere; }
+.announce h2 b { display:block; font-size:2rem; color:var(--accent); }
+.announce p { font-weight:700; }
+.announce .primary { min-height:50px; }
+@keyframes pop { from { transform:scale(.9); opacity:0; } }
+@media (prefers-reduced-motion:reduce) { .announce > div { animation:none; } }

@@ -155,6 +155,11 @@ try {
   await guess(b, NAMES[answer], answer);
   await a.locator('.scrim').waitFor({ state: 'detached' });
   check(true, '別人猜中時，開著的搜尋會自動關掉');
+  await Promise.all([host, a, b].map(p => p.locator('.announce').waitFor()));
+  check((await host.locator('.announce h2').textContent()) === '阿豪猜出正確答案' && (await b.locator('.announce h2').textContent()) === '你猜出正確答案', '有人猜中時，每支手機跳出公告');
+  await host.waitForTimeout(1500);
+  await shot(host, '07c-announce');
+  for (const p of [host, a, b]) await p.locator('.announce button').click();
   await see(b, '你猜中了！');
   await see(host, '阿豪 搶先猜中');
   check(await host.locator('ul.scores').isHidden(), '記分板預設收合');
@@ -170,6 +175,7 @@ try {
   check(true, '房主按下一題');
   answer = await answerOf(host);
   await guess(b, NAMES[answer], answer);
+  for (const p of [host, a, b]) await p.locator('.announce button').click();
   await see(b, '你是冠軍！');
   await shot(b, '10-champion');
   await tap(host, '再玩一場');
@@ -200,7 +206,8 @@ try {
   await done(big);
   await guess(crowd[8], NAMES[ans10], ans10);
   await Promise.all([big, ...crowd].map(p => p.locator('.answer').waitFor()));
-  check(true, '10 支手機同房：一起開始、一起看到答案');
+  await Promise.all([big, ...crowd].map(p => p.locator('.announce').waitFor()));
+  check(true, '10 支手機同房：一起開始、一起看到答案與公告');
   for (const p of [big, ...crowd]) await p.context().close();
 
   const solo = await phone('練習');

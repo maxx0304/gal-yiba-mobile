@@ -128,6 +128,7 @@ export function startRound(room, answer, now = Date.now()) {
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
+  room.solved = false; // 有人真的猜中（棄賽獲勝不算）
 }
 
 // 題數打完或有人過半就結束，否則等房主按下一題
@@ -167,6 +168,7 @@ export function guess(room, id, visualNovel, now = Date.now()) {
   record.cast = visualNovel.cast ?? [];
   if (outcome.game.status === 'won') {
     room.winnerId = id;
+    room.solved = true;
     for (const [other, g] of Object.entries(room.round.games)) {
       if (other !== id && g.status === 'active') room.round.games[other] = { ...g, status: 'lost' };
     }
@@ -214,7 +216,7 @@ export function viewFor(room, id, now = Date.now()) {
       answer: reveal ? Object.fromEntries(ANSWER_FIELDS.map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,
-    winnerId: room.winnerId, matchWinnerId: room.matchWinnerId,
+    winnerId: room.winnerId, matchWinnerId: room.matchWinnerId, solved: !!room.solved,
     problem: room.phase === 'lobby' ? startProblem(room) : null,
   };
 }

@@ -75,6 +75,8 @@ function howTo() {
 // ── 首頁 ──
 function home(error) {
   closeSheets();
+  closeAnnounce();
+  stage = '';
   view = ctx = null;
   drawnKey = '';
   const invite = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
@@ -432,16 +434,33 @@ function result(v) {
     : button(v.busy ? '出題中…' : done ? '再玩一場' : '下一題', () => ctx.send({ type: done ? 'lobby' : 'next' }), { class: 'primary', disabled: v.busy }));
 }
 
+// 有人猜中時，每支手機都跳出公告；換題或離開就收掉
+const closeAnnounce = () => document.querySelector('.announce')?.remove();
+function announce(v) {
+  const a = v.round.answer;
+  const who = v.winnerId === v.you ? '你' : nameOf(v.winnerId);
+  const box = h('div.announce', { onclick: closeAnnounce },
+    h('div', { role: 'alertdialog', 'aria-labelledby': 'announce-title' },
+      h('h2', { id: 'announce-title' }, h('b', who), '猜出正確答案'),
+      cover(a.cover, a.displayTitle, 'big'),
+      h('p', a.displayTitle),
+      button('看結果', closeAnnounce, { class: 'primary wide' })));
+  document.body.append(box);
+  navigator.vibrate?.(200);
+}
+
 let stage = '';
 function redraw() {
   if (!view || !ctx) return;
   const now = `${view.phase}:${view.round?.number ?? 0}`;
-  if (stage && now !== stage) closeSheets();
+  const justSolved = !ctx.local && view.solved && stage === `active:${view.round?.number}` && view.phase !== 'active';
+  if (stage && now !== stage) { closeSheets(); closeAnnounce(); }
   stage = now;
   if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
   else result(view);
   refreshSheets();
+  if (justSolved) announce(view);
 }
 
 addEventListener('pagehide', () => hostCleanup?.());

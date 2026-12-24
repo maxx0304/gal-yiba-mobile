@@ -68,6 +68,7 @@ describe('對局', () => {
     R.guess(room, guest, answer, T + 1000);
     expect(room.phase).toBe('finished');
     expect(room.matchWinnerId).toBe(guest);
+    expect(R.viewFor(room, host, T).solved).toBe(true);
     expect(R.viewFor(room, host, T).round.answer.id).toBe('v1');
     expect(() => R.guess(room, host, answer, T + 1100)).toThrow();
   });
@@ -121,6 +122,7 @@ describe('對局', () => {
     R.startMatch(room, answer, T);
     R.leave(room, guest);
     expect(room.phase).toBe('finished');
+    expect(R.viewFor(room, host, T).solved).toBe(false);
     expect(room.matchWinnerId).toBe(host);
   });
   it('回大廳後分數歸零', () => {
