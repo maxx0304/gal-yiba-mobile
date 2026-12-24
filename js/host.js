@@ -2,7 +2,7 @@
 import * as R from './room.js';
 import { fameTierPoolSizes } from './core/game.js';
 
-const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby', 'skipSetter']);
+const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby', 'skipSetter', 'reveal']);
 const GUESS_GRACE_MS = 20_000;
 // 猜測的作品／角色資料由猜的人自己查（各自的 VNDB 額度）；等太久沒送來，房主才自己查
 const DATA_WAIT_MS = 12_000;
@@ -147,6 +147,7 @@ export function createController({ room, services, notify, sendError, emote = ()
         if (!Number.isInteger(action.id) || action.id < 1 || action.id > 20 || now() - (emoted.get(seat) ?? -Infinity) < 1500) return;
         emoted.set(seat, now());
         return emote(seat, action.id);
+      case 'reveal': R.reveal(room); break;
       case 'skipSetter':
         if (busy || room.phase !== 'setting') return;
         R.beginSetting(room);

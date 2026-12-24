@@ -116,6 +116,7 @@ export function setRules(room, patch) {
   if (TIME_OPTIONS.includes(patch.roundTimeSeconds)) room.rules.roundTimeSeconds = patch.roundTimeSeconds;
   if (Number.isInteger(patch.targetScore) && patch.targetScore >= TARGET_MIN && patch.targetScore <= TARGET_MAX) room.rules.targetScore = patch.targetScore;
   if (['system', 'turns'].includes(patch.setter) && room.rules.mode !== 'solo') room.rules.setter = patch.setter;
+  if (typeof patch.speed === 'boolean') room.rules.speed = patch.speed;
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
   if (SUBJECTS.includes(patch.subject)) {
     room.rules.subject = patch.subject;
@@ -182,11 +183,16 @@ export function beginSetting(room) {
   Object.assign(room, { phase: 'setting', setter: next.id, lastSetter: next.id, round: null, winnerId: null });
 }
 
+// 競速模式：次數不限、沒有每次作答的時限，第一個答對的人贏得這一題
+const NO_LIMIT = 999;
+export const SPEED_WIN = 5;
+const maxOf = room => (room.rules.speed ? NO_LIMIT : room.rules.maxGuesses);
+
 export function startRound(room, answer, now = Date.now()) {
   const char = room.rules.subject === 'char';
   const prepared = char ? clone(answer) : withAllTags(visualNovelForRules(answer, room.rules), answer);
   const base = char ? { id: `char-${now}`, status: 'active', guesses: [] }
-    : createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
+    : createGameSessionForAnswer(prepared, { ...room.rules, maxGuesses: maxOf(room) }, { now: new Date(now) });
   // 時限是每個人各自、每次作答重算（game.deadline）；原作的整局時限不用，設成很久以後
   const games = {};
   const setter = room.rules.setter === 'turns' ? room.setter : null;
@@ -194,7 +200,7 @@ export function startRound(room, answer, now = Date.now()) {
     if (p.online && p.id !== setter) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [], deadline: now + limit(room), deadlineAt: new Date(now + 1e11).toISOString() };
   }
   if (setter && !Object.keys(games).length) throw new Error('其他人都離線了');
-  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], setter };
+  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], setter, startedAt: now };
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
@@ -213,7 +219,7 @@ function submitCharacter(room, game, character) {
   if (game.guesses.some(g => g.visualNovelId === character.id)) return { ok: false, error: 'DUPLICATE_GUESS', game };
   const record = characterGuess(character, room.round.answer, game.guesses.length + 1, room.rules.comparisonKeys);
   const guesses = [...game.guesses, record];
-  const status = record.titleStatus === 'exact' ? 'won' : guesses.length >= room.rules.maxGuesses ? 'lost' : 'active';
+  const status = record.titleStatus === 'exact' ? 'won' : guesses.length >= maxOf(room) ? 'lost' : 'active';
   return { ok: true, game: { ...game, guesses, status } };
 }
 
@@ -236,8 +242,11 @@ function score(room, gains) {
 function settle(room) {
   const { afterHit, maxGuesses } = room.rules;
   const { games, solvers, setter } = room.round;
-  const gains = roundScores({ games, solvers, afterHit, maxGuesses });
-  if (setter && findPlayer(room, setter)) gains[setter] = setterScore({ games, solvers, gains, maxGuesses });
+  // 競速只看誰最快：第一個答對的人得分
+  const gains = room.rules.speed
+    ? Object.fromEntries(solvers.slice(0, 1).map(id => [id, { points: SPEED_WIN, base: SPEED_WIN, big: 0, quick: 0, series: 0 }]))
+    : roundScores({ games, solvers, afterHit, maxGuesses });
+  if (!room.rules.speed && setter && findPlayer(room, setter)) gains[setter] = setterScore({ games, solvers, gains, maxGuesses });
   score(room, gains);
   if (room.rules.mode === 'solo') {
     room.phase = 'finished';
@@ -262,10 +271,11 @@ const limit = room => room.rules.roundTimeSeconds * 1000;
 function timeOut(room, id, now) {
   let game = room.round.games[id];
   let changed = false;
+  if (room.rules.speed) return false;
   while (game.status === 'active' && now >= game.deadline) {
     const number = game.guesses.length + 1;
     const guesses = [...game.guesses, { guessNumber: number, visualNovelId: `timeout-${number}`, timeout: true, displayTitle: '超時', titleStatus: 'miss', comparison: [], cover: null, cast: [] }];
-    game = { ...game, guesses, status: guesses.length >= room.rules.maxGuesses ? 'lost' : 'active', deadline: game.deadline + limit(room) };
+    game = { ...game, guesses, status: guesses.length >= maxOf(room) ? 'lost' : 'active', deadline: game.deadline + limit(room) };
     changed = true;
   }
   room.round.games[id] = game;
@@ -296,8 +306,9 @@ export function guess(room, id, visualNovel, at = Date.now(), now = at) {
   }
   if (outcome.game.status === 'won') {
     room.round.solvers.push(id);
+    room.round.games[id].timeMs = at - room.round.startedAt;
     room.winnerId = room.round.solvers[0];
-    if (room.rules.afterHit === 'end' || room.rules.mode === 'solo') {
+    if (room.rules.afterHit === 'end' || room.rules.mode === 'solo' || room.rules.speed) {
       for (const [other, g] of Object.entries(room.round.games)) {
         if (other !== id && g.status === 'active') room.round.games[other] = { ...g, status: 'lost' };
       }
@@ -305,6 +316,13 @@ export function guess(room, id, visualNovel, at = Date.now(), now = at) {
     }
   }
   settleIfAllDone(room);
+}
+
+// 房主直接公布答案（競速沒有次數和時限，大家都猜不到時用）
+export function reveal(room) {
+  if (room.phase !== 'active') return;
+  for (const [id, g] of Object.entries(room.round.games)) if (g.status === 'active') room.round.games[id] = { ...g, status: 'lost' };
+  settle(room);
 }
 
 // 投降：這一題不再猜，等其他人（單人直接看答案）
@@ -376,6 +394,7 @@ export function viewFor(room, id, now = Date.now()) {
         status: theirs?.status ?? null,
         remainingMs: left(theirs),
         count: theirs?.guesses.length ?? 0,
+        timeMs: theirs?.timeMs ?? null,
         best: theirs?.guesses.length ? Math.max(...theirs.guesses.map(g => g.comparison.filter(c => c.status === 'exact').length)) : null,
       };
     }),
@@ -383,6 +402,7 @@ export function viewFor(room, id, now = Date.now()) {
     round: room.round && {
       number: room.round.number,
       remainingMs: left(game),
+      elapsedMs: Math.max(0, now - room.round.startedAt),
       answer: reveal || room.round.setter === id ? Object.fromEntries((room.rules.subject === 'char' ? CHAR_ANSWER_FIELDS : ANSWER_FIELDS).map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,

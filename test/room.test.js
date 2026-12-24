@@ -166,6 +166,22 @@ describe('對局', () => {
     expect(room.phase).toBe('round_result');
     expect(room.scores).toHaveProperty(guest);
   });
+  it('競速：次數不限、不會超時，最快答對的人得分就結束', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.setRules(room, { speed: true });
+    R.startMatch(room, answer, T);
+    expect(R.expire(room, T + 10_000_000)).toBe(false);
+    room.rules.maxGuesses = 1;
+    R.guess(room, host, wrong, T + 1000);
+    expect(room.round.games[host].status).toBe('active');
+    R.guess(room, guest, answer, T + 12_300);
+    expect(room.phase).toBe('round_result');
+    expect([room.scores[guest], room.scores[host]]).toEqual([R.SPEED_WIN, 0]);
+    expect(R.viewFor(room, host, T + 20_000).players.find(p => p.id === guest).timeMs).toBe(12_300);
+    R.startRound(room, other, T);
+    R.reveal(room);
+    expect(room.phase).toBe('round_result');
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);
