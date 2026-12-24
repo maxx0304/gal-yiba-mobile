@@ -38,6 +38,7 @@
     python3 -m http.server 8000
     npm install
     npm test        # 規則、房間、房主控制器、線索整理、資料轉換
+    node tools/stamp.mjs   # 改過 js/ 或 style.css 後、部署前執行（更新版本號，避免手機用到舊快取）
     npm run e2e     # 多支模擬手機跑完整對局（需全域安裝 playwright，且能連到 VNDB／Bangumi）
 
 ## 授權
