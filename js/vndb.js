@@ -147,7 +147,9 @@ async function companyWorks(query, titleHits) {
 const allMatches = query => cached(`s:${query}`, async () => {
   await loadIndex().catch(() => {});
   const local = searchIndex(index, query);
-  const works = await companyWorks(query, local.length).catch(() => []);
+  // 作品名已經對到很多筆，就不是在找公司，省一次查詢（同一個 Wi-Fi 共用 VNDB 額度）
+  const titleHits = local.filter(x => !x.match).length;
+  const works = titleHits >= 5 ? [] : await companyWorks(query, titleHits).catch(() => []);
   // 本機和公司都找不到（冷門作）才用作品名查 VNDB
   const items = local.length || works.length ? [...local, ...works] : await remoteList(query);
   return [...new Map(items.map(x => [x.id, x])).values()];

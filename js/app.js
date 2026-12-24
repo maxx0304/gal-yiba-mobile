@@ -26,22 +26,42 @@ let deadlines = {};               // 每個人這次作答的截止時間，用�
 let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '', watchTab = 'guess';
 
 const root = document.getElementById('app');
+// Material 3 的「輔助窗格」版面：寬螢幕分兩欄，手機單欄（.panes 在手機上等於不存在）
+const wide = window.matchMedia('(min-width: 840px)');
+const panes = (main, side) => h('div.panes', h('div.pane', main), h('aside.pane', side));
 // 主要動作固定在下方拇指容易按到的位置
 // pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）
 function screen(name, body, actions = [], pinned = null) {
   const same = name === screenName;
-  const y = window.scrollY;
+  const y = pendingSwap ? 0 : window.scrollY;
   const opened = same ? [...root.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id) : [];
   screenName = name;
   root.className = name.split(':')[0];
   const scrolled = same ? [...root.querySelectorAll('.cast')].map(el => el.scrollLeft) : [];
   const foot = [actions].flat(Infinity).filter(Boolean);
-  for (const el of [...root.children]) if (el !== pinned) el.remove();
-  if (pinned && pinned.parentNode !== root) root.append(pinned);
-  root.append(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
-  for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
-  root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
-  window.scrollTo(0, same ? y : 0);
+  const swap = () => {
+    for (const el of [...root.children]) if (el !== pinned) el.remove();
+    if (pinned && pinned.parentNode !== root) root.append(pinned);
+    root.append(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
+    for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
+    root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
+    window.scrollTo(0, same ? y : 0);
+  };
+  commit(swap, !same);
+}
+
+// 換到另一個畫面時用瀏覽器內建的 View Transitions 淡入淡出；同一畫面的資料更新直接換，不閃。
+// 轉場的回呼晚一拍才跑，期間又有新畫面就只換成最新的那一份，免得舊內容蓋回去。
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+let pendingSwap = null;
+function commit(swap, changed) {
+  if (pendingSwap) { pendingSwap = swap; return; }
+  if (!changed || !document.startViewTransition || still.matches || document.hidden) return swap();
+  pendingSwap = swap;
+  const t = document.startViewTransition(() => { const run = pendingSwap; pendingSwap = null; run(); });
+  // 轉場被略過（分頁切到背景等）時不當成錯誤
+  t.ready.catch(() => {});
+  t.finished.catch(() => {});
 }
 
 function toast(text) {
@@ -106,18 +126,23 @@ function home(error) {
     startGuest(c, nickname());
   };
   const joinForm = h('form.join', { onsubmit: join }, code, h('button', { type: 'submit', class: invite ? 'primary' : '' }, '加入'));
-  const friends = h('section.card', invite ? h('h2', `加入房間 ${invite}`) : null,
+  // 開房間和一個人練習並排；加入朋友的房間放下面一列
+  const friends = h('section.card.start', invite ? h('h2', `加入房間 ${invite}`) : null,
     name,
-    invite ? joinForm : [button('開房間', () => startHost({ name: nickname(), mode: 'race' }), { class: 'primary big' }),
-      h('p.or', '朋友開好房間了？掃他的 QR code，或輸入房間碼'), joinForm]);
+    invite ? joinForm : [
+      h('div.actions',
+        button('開房間', () => startHost({ name: nickname(), mode: 'race' }), { class: 'primary' }),
+        button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'tonal' })),
+      h('p.or', '或加入朋友的房間'),
+      joinForm]);
   screenName = '';
   const mascot = homeCharacter();
   screen('home', [
     h('div.corner', button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }), themeButton()),
-    h('header.hero', h('h1', '旮一把'), mascot.figure, mascot.sample),
-    error ? h('p.alert', { role: 'alert' }, error) : null,
-    friends,
-    invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
+    panes(h('header.hero', h('h1', '旮一把'), mascot.figure, mascot.sample), [
+      error ? h('p.alert', { role: 'alert' }, error) : null,
+      friends,
+    ]),
     h('footer.foot', clubBadge(), credit()),
   ]);
 }
@@ -398,7 +423,7 @@ function lobby(v) {
 
   const last = !ctx.local && v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '上一場記分板'), scoreboard(v.players, v.history, v.you)) : null;
 
-  screen('lobby', [topbar(ctx.local ? '練習' : '房間'), alert, invite, players, last, pool, rulesBox],
+  screen('lobby', [topbar(ctx.local ? '練習' : '房間'), alert, ctx.local ? [pool, rulesBox] : panes([invite, players, last], [pool, rulesBox])],
     ctx.host
       ? [v.problem ? h('p.hint.center', v.problem) : null,
         button(v.busy ? '出題中…' : '開始', () => ctx.send({ type: 'start' }), { class: 'primary', disabled: v.busy || !!v.problem })]
@@ -443,8 +468,9 @@ function spectate(v, people) {
     h('div.tabs',
       h('div.who-tabs', people.map(p => button(p.name, () => watch(p.id),
         { class: watching === p.id ? 'on' : '', 'aria-pressed': String(watching === p.id) }))),
-      choices([['guess', '猜測紀錄'], ['board', '線索整理']], watchTab, x => { watchTab = x; redraw(); })),
+      wide.matches ? null : choices([['guess', '猜測紀錄'], ['board', '線索整理']], watchTab, x => { watchTab = x; redraw(); })),
     !list.length ? h('p.lead', `${person.name} 還沒猜。`)
+      : wide.matches ? panes([...list].reverse().map(g => guessCard(g)), [h('h3', '線索整理'), clueBoard(v.rules.comparisonKeys, list)])
       : watchTab === 'board' ? clueBoard(v.rules.comparisonKeys, list)
         : [...list].reverse().map(g => guessCard(g)),
   ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : []);
@@ -515,15 +541,17 @@ function playing(v) {
 
   const fixed = playTop(v);
   fixed.head.replaceChildren(header);
-  fixed.tabs.replaceChildren(choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); }));
+  fixed.tabs.replaceChildren(...(wide.matches ? [] : [choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })]));
+  const records = [start, [...guesses].reverse().map(g => guessCard(g))];
+  const board = () => clueBoard(v.rules.comparisonKeys, guesses);
   fixed.bar.el.hidden = !mine;
   fixed.bar.update(!!v.pending);
 
   screen(`playing:${v.round.number}`, [
     ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
-      : [start, [...guesses].reverse().map(g => guessCard(g))],
+    wide.matches ? panes(records, [h('h3', '線索整理'), board()])
+      : tab === 'board' ? [guesses.length ? null : start, board()] : records,
   ], mine ? [] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
@@ -559,14 +587,14 @@ function result(v) {
 
   screen(`result:${v.round.number}`, [
     topbar(competitive ? `第 ${v.round.number} 題` : '公布答案'),
-    h('h1.outcome', title),
+    panes([h('h1.outcome', title),
     competitive ? h('p.mygain', myGain(v)) : null,
     competitive && v.solvers.length > (series ? 0 : 1) ? h('p.hint.center', `這題猜中（依先後）：${v.solvers.map(who).join('、')}`) : null,
     a ? h('section.answer',
       cover(a.cover, a.displayTitle, 'big'),
       h('div', h('h2', a.displayTitle), a.originalTitle !== a.displayTitle ? h('p.hint', a.originalTitle) : null)) : null,
     a?.works?.length ? h('p.hint.center', `出自《${a.works[0]}》`) : null,
-    a ? castRow(a.cast) : null,
+    a ? castRow(a.cast) : null], [
     competitive ? h('details', { 'data-id': 'score' }, h('summary', '記分板', h('small', standing(v))), scoreboard(v.players, v.history, v.you)) : null,
     a ? h('details', { 'data-id': 'fields' }, h('summary', '答案的資料'), h('dl', keys.map(k => [h('dt', LABELS[k]), h('dd', formatValue(k, a[k]))])),
       h('a', { href: `https://vndb.org/${a.id}`, target: '_blank', rel: 'noopener' }, a.works ? '在 VNDB 看這個角色' : '在 VNDB 看這部')) : null,
@@ -574,6 +602,7 @@ function result(v) {
       summary.length < a.summary.length ? h('details', h('summary', '看全文（劇透風險較高）'), h('p.story', a.summary)) : null) : null,
     v.everyone ? h('section', h('h3', '大家猜的順序（點名字看細節）'), orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer))
       : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 次`), [...guesses].reverse().map(g => guessCard(g))) : null,
+    ]),
   ], !ctx.host
     ? h('p.hint.center', done ? '等房主開下一場' : '等房主按下一題')
     : [done || ctx.local ? null : button('結束這一場', () => { if (confirm('結束這一場？記分板會保留到下一場開始。')) ctx.send({ type: 'lobby' }); }, { class: 'link' }),
@@ -635,6 +664,7 @@ function redraw() {
 }
 
 addEventListener('pagehide', () => hostCleanup?.());
+wide.addEventListener?.('change', () => { if (view) { screenName = ''; redraw(); } });
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 const host = store.get(sessionStorage, 'host');
 const guest = store.get(sessionStorage, 'guest');

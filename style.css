@@ -313,9 +313,68 @@ details .board-scroll { border:0; }
 .theme[aria-checked=false] span:first-child, .theme[aria-checked=true] span:nth-child(2) { color:var(--accent); }
 .corner { align-self:flex-end; display:flex; align-items:center; gap:8px; }
 .corner .help { width:36px; min-height:36px; height:36px; padding:0; border-radius:50%; font-weight:700; flex:none; }
-/* 版面間距 */
-.home main { gap:16px; padding:12px 16px 8px; }
-.home .hero { padding:0; display:flex; flex-direction:column; align-items:center; gap:10px; }
-.home .sample { margin-top:2px; }
-.home .card { padding:18px 16px; gap:14px; }
-.home .foot { padding-top:20px; gap:8px; }
+/* Material 3 版面：8 的倍數間距；手機（<600）邊距 16，中寬 24，寬螢幕（≥840）分兩欄 */
+.panes, .pane { display:contents; }
+main { padding:12px 16px 16px; gap:8px; }
+.play-head { margin:-12px -16px 0; }
+.play-top .play-head { margin:0; }
+.tabs { margin:0 -16px; padding:0 16px 8px; }
+.play-top .tabs { margin:0; padding:8px 16px 0; }
+.guessbar { padding:8px 16px 0; }
+.drop { left:16px; right:16px; }
+.dock { padding:8px 16px max(8px,env(safe-area-inset-bottom)); }
+.home main { gap:16px; }
+.home .hero { padding:0; display:flex; flex-direction:column; align-items:center; gap:8px; }
+.home .card { padding:16px; gap:16px; }
+.home .foot { padding-top:24px; gap:8px; }
+.lobby main { gap:16px; }
+.lobby .seg + .seg, .lobby .row, .lobby .line { margin-top:8px; }
+.result main { gap:12px; }
+.playing main, .watch main { gap:8px; }
+@media (min-width:600px) {
+  #app { max-width:600px; }
+  main { padding-left:24px; padding-right:24px; }
+  .play-head { margin:-12px -24px 0; }
+  .tabs { margin:0 -24px; padding:0 24px 8px; }
+  .dock > button, .dock > .pager { width:100%; max-width:480px; align-self:center; }
+}
+@media (min-width:840px) {
+  #app { max-width:1080px; }
+  /* M3 輔助窗格：寬螢幕固定 360，主窗格吃掉其餘寬度；大廳與首頁的輔助內容放左邊 */
+  .panes { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:24px; align-items:start; }
+  .lobby .panes, .home .panes { grid-template-columns:360px minmax(0,1fr); }
+  .pane { display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .pane h3 { margin:0; }
+  .playing aside.pane, .watch aside.pane { position:sticky; top:136px; max-height:calc(100dvh - 160px); overflow-y:auto; }
+  .play-top .guessbar, .play-top .tabs { width:100%; max-width:600px; margin:0 auto; }
+  .play-top { padding-bottom:8px; }
+  .home .panes { align-items:center; min-height:60dvh; }
+}
+/* 面板 */
+.home .card.start, .lobby section:not(.invite) { border-radius:16px; box-shadow:var(--shadow); }
+.lobby section:not(.invite) { background:var(--surface); border:1px solid var(--line); padding:16px; }
+.lobby .invite { border-radius:16px; box-shadow:var(--shadow); }
+.actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.actions button { min-height:52px; font-size:1.05rem; }
+.tonal { background:var(--accent-wash); border-color:transparent; color:var(--accent); font-weight:700; }
+.start .or { display:flex; align-items:center; gap:8px; }
+.start .or::before, .start .or::after { content:''; flex:1; height:1px; background:var(--line); }
+.start .join button { flex:0 0 80px; }
+@media (min-width:840px) {
+  .home .panes { align-items:stretch; min-height:0; margin:auto 0; }
+  .home .hero { justify-content:center; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:16px; }
+  .home .pane { justify-content:center; }
+  .home aside.pane .card { flex:1; justify-content:center; padding:24px; }
+}
+/* 轉場與按壓回饋（短、少；系統設定「減少動態」時全部關掉） */
+button { transition:transform .12s ease-out, background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .12s ease, filter .12s ease; }
+button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration:.22s; }
+::view-transition { pointer-events:none; }   /* 轉場中的點擊要能穿過去 */
+.scrim { animation:fade .18s ease-out; }
+.sheet { animation:rise .28s cubic-bezier(.2,0,0,1); }
+.drop:not([hidden]) { animation:enter .16s ease-out; }
+@keyframes enter { from { opacity:0; transform:translateY(10px); } }
+@keyframes fade { from { opacity:0; } }
+@keyframes rise { from { transform:translateY(32px); opacity:.6; } }
+@media (prefers-reduced-motion:reduce) { .scrim, .sheet, .drop:not([hidden]) { animation:none; } }

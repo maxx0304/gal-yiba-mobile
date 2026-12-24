@@ -21,17 +21,30 @@ const chips = (developer, year, trait) => [
   trait ? h('span.miss', trait) : null,
 ].filter(Boolean);
 
+// 看過的角色存在手機上；存夠 ENOUGH 位之後直接從裡面挑，不再花查詢額度
+const STORE = 'mascots', ENOUGH = 20;
+const seen = () => { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } };
+
+async function load() {
+  const list = seen();
+  if (list.length >= ENOUGH) return list[Math.floor(Math.random() * list.length)];
+  const c = await pickOne();
+  if (!c) return null;
+  const info = await fetchCharacter(c.id).catch(() => null);
+  // 特徵裡的聲優、年齡、身高不拿來當範例
+  const traits = (info?.traits ?? []).filter(t => !info.voice.includes(t) && !/歲$|cm$/.test(t));
+  const picked = { id: c.id, title: c.title, image: c.image, developer: info?.developer?.[0] ?? null, year: info?.debutYear ?? null, trait: traits[Math.floor(Math.random() * traits.length)] ?? null };
+  if (info) { try { localStorage.setItem(STORE, JSON.stringify([...list.filter(x => x.id !== c.id), picked])); } catch { /* 無痕模式 */ } }
+  return picked;
+}
+
 export function homeCharacter() {
   const figure = h('figure.mascot', { 'aria-hidden': 'true' });
   const sample = h('div.sample', { 'aria-hidden': 'true' }, chips('開發商', 2009, '奇幻'));
-  pickOne().then(async c => {
+  load().then(c => {
     if (!c) return figure.remove();
     figure.append(h('img', { src: c.image, alt: '', referrerPolicy: 'no-referrer' }), h('figcaption', c.title));
-    const info = await fetchCharacter(c.id).catch(() => null);
-    if (!info) return;
-    // 特徵裡的聲優、年齡、身高不拿來當範例
-    const traits = (info.traits ?? []).filter(t => !info.voice.includes(t) && !/歲$|cm$/.test(t));
-    sample.replaceChildren(...chips(info.developer?.[0], info.debutYear, traits[Math.floor(Math.random() * traits.length)]));
+    if (c.developer || c.year) sample.replaceChildren(...chips(c.developer, c.year, c.trait));
   }).catch(() => figure.remove());
   return { figure, sample };
 }
