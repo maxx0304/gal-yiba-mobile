@@ -19,6 +19,17 @@ const store = {
 // 這支手機（這個分頁）的私密識別碼：重新整理後接回原本座位
 const pid = store.get(sessionStorage, 'pid') || newCode() + newCode() + newCode();
 store.set(sessionStorage, 'pid', pid);
+// 分頁被關掉也能回到房間：另外在 localStorage 留一份，6 小時內有效
+const KEEP_MS = 6 * 3600_000;
+const remember = data => store.set(localStorage, 'last', { ...data, at: Date.now() });
+const lastRoom = () => { const x = store.get(localStorage, 'last'); return x && Date.now() - x.at < KEEP_MS ? x : null; };
+const forgetRoom = () => { try { localStorage.removeItem('last'); } catch { /* 無痕模式 */ } };
+let link = null; // 目前的連線，切回畫面時叫它立刻重連
+// 座位也記在 cookie（房間碼.識別碼），同一支手機再進來認得出是同一個人
+const seatCookie = {
+  get: () => { const [code, key] = (document.cookie.match(/(?:^|; )gy_seat=([^;]*)/)?.[1] ?? '').split('.'); return { code, key }; },
+  set: (code, key) => { document.cookie = `gy_seat=${code}.${key}; Max-Age=${KEEP_MS / 1000}; Path=${location.pathname}; SameSite=Lax`; },
+};
 
 const services = { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
@@ -108,6 +119,7 @@ function howTo() {
       h('p', '每猜一次多一張卡，最新的在最上面。清單型的項目（開發商、平台、髮色、各類標籤）一個一個上色，綠色的就是答案也有的。'),
       h('p', '切到「線索整理」，把猜過的結果合起來：綠色是確定的，黃色是範圍，灰色是確定不是。'),
       h('p', '大家猜同一部，先到房主設定分數的人獲勝。「猜中後」可以選繼續猜（其他人接著猜）或直接結束。'),
+      h('p', '房主可以改成「大家輪流」出題：輪到的人挑答案、這題不猜，太簡單扣分，難度剛好加分。'),
       h('h3', '計分'),
       h('ul.points',
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
@@ -127,6 +139,7 @@ function home(error) {
   closeAnnounce();
   closeNotice();
   stage = '';
+  present = null;
   resetPlay();
   view = ctx = null;
   drawnKey = '';
@@ -150,12 +163,17 @@ function home(error) {
         button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'tonal' })),
       h('p.or', '或加入朋友的房間'),
       joinForm]);
+  const back = lastRoom();
+  const resume = back && (!invite || invite === back.code) ? button(`回到剛剛的房間 ${back.code}`, () => (back.host
+    ? startHost({ name: back.name, mode: back.mode, saved: back.room, code: back.code, key: back.key })
+    : startGuest(back.code, back.name)), { class: 'primary' }) : null;
   screenName = '';
   const mascot = homeCharacter();
   screen('home', [
     h('div.corner', button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }), themeButton()),
     panes(h('header.hero', h('h1', '旮一把'), mascot.figure, mascot.sample), [
       error ? h('p.alert', { role: 'alert' }, error) : null,
+      resume,
       friends,
     ]),
     h('footer.foot', clubBadge(), credit()),
@@ -170,15 +188,18 @@ function connecting(text, cancel) {
 // ── 房主 ──
 let hostCleanup = null;
 
-function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
+function startHost({ name, mode = 'race', saved = null, code = newCode(), key = pid }) {
   const local = mode === 'solo';
   const room = saved || R.createRoom(code, mode);
-  if (saved) for (const p of room.players) if (p.key !== pid) p.online = false;
-  const me = R.findByKey(room, pid) ?? R.join(room, pid, name);
+  if (saved) for (const p of room.players) if (p.key !== key) p.online = false;
+  const me = R.findByKey(room, key) ?? R.join(room, key, name);
   if (!saved) room.rules.pool.fameTier = 'novice';
   let net = null, error = '', timer = null, closed = false;
 
-  const persist = () => store.set(sessionStorage, 'host', { room, name, mode });
+  const persist = () => {
+    store.set(sessionStorage, 'host', { room, name, mode, key });
+    if (!local) remember({ host: true, code: room.code, name, mode, key, room });
+  };
   const update = () => {
     if (closed) return;
     persist();
@@ -206,6 +227,7 @@ function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
       const old = net;
       setTimeout(() => old?.destroy(), 300);
       sessionStorage.removeItem('host');
+      if (!local) forgetRoom();
       home();
     },
   };
@@ -218,7 +240,7 @@ function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
 
   connecting('建立房間中…', ctx.quit);
   const connect = () => {
-    net = hostPeer(room.code, {
+    link = net = hostPeer(room.code, {
       onReady: () => { error = ''; if (!timer) begin(); else update(); },
       onError: type => {
         if (closed || type === 'peer-unavailable') return;
@@ -227,15 +249,15 @@ function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
         error = `連線伺服器有問題（${type}），新玩家可能加不進來`;
         if (!timer) begin(); else update();
       },
-      onMessage: (key, msg) => {
+      onMessage: (from, msg) => {
         if (closed) return;
-        if (msg.type === 'ping') return net.send(key, { type: 'pong' });
-        if (key === pid) return;
+        if (msg.type === 'ping') return net.send(from, { type: 'pong' });
+        if (from === key) return;
         if (msg.type === 'join') {
-          try { R.join(room, key, msg.name); } catch (e) { return net.send(key, { type: 'full', text: e.message }); }
+          try { R.join(room, from, msg.name); } catch (e) { return net.send(from, { type: 'full', text: e.message }); }
           return update();
         }
-        const player = R.findByKey(room, key);
+        const player = R.findByKey(room, from);
         if (player && msg.type === 'action') control.dispatch(player.id, msg.action);
       },
       onClose: key => {
@@ -267,7 +289,12 @@ const forgetLink = () => { if (location.search) history.replaceState(null, '', l
 // ── 玩家 ──
 function startGuest(code, name) {
   let status = '連線中…', net;
-  const stop = () => { closeSheets(); net.destroy(); sessionStorage.removeItem('guest'); };
+  const stop = () => { closeSheets(); net.destroy(); link = null; sessionStorage.removeItem('guest'); forgetRoom(); };
+  // 同一間房再進來，用原本的識別碼接回座位
+  const before = lastRoom();
+  const seat = seatCookie.get();
+  const key = seat.code === code && seat.key ? seat.key : !before?.host && before?.code === code ? before.key : pid;
+  seatCookie.set(code, key);
   const cancel = () => { stop(); home(); };
   ctx = {
     host: false, local: false,
@@ -286,6 +313,7 @@ function startGuest(code, name) {
       if (!confirm('離開房間？')) return;
       net.send({ type: 'action', action: { type: 'leave' } });
       setTimeout(stop, 200);
+      forgetRoom();
       home();
     },
   };
@@ -294,7 +322,8 @@ function startGuest(code, name) {
   store.set(sessionStorage, 'guest', { code, name });
   forgetLink(); // 離開或房間解散後回到一般首頁，不要一直停在「加入房間」
   connecting(status, cancel);
-  net = joinPeer(code, pid, name, {
+  remember({ host: false, code, name, key });
+  link = net = joinPeer(code, key, name, {
     onStatus: s => { status = s; if (view) redraw(); else connecting(status, cancel); },
     onMessage: m => {
       if (m.type === 'full') { stop(); return home(m.text || '加不進這個房間'); }
@@ -309,7 +338,8 @@ function startGuest(code, name) {
 async function keepAwake() {
   try { await navigator.wakeLock?.request('screen'); } catch { /* 不支援就算了 */ }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { keepAwake(); link?.wake(); } });
+addEventListener('online', () => link?.wake());
 
 // ── 畫面更新 ──
 function show(v) {
@@ -465,16 +495,18 @@ function lobby(v) {
   const pool = h('section', h('h3', '出什麼題'),
     ctx.host ? choices([['work', '猜作品'], ['char', '猜角色']], rules.subject ?? 'work', subject => ctx.send({ type: 'setRules', patch: { subject } }))
       : h('p.lead', rules.subject === 'char' ? '這一場：猜角色' : '這一場：猜作品'),
-    v.custom.length || companies.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
-    picks(v),
-    button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
+    rules.setter === 'turns' ? h('p.hint', '每一題由一個人挑答案，照進房順序輪流。') : null,
+    rules.setter === 'turns' || v.custom.length || companies.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
+    rules.setter === 'turns' ? null : picks(v),
+    rules.setter === 'turns' ? null : button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
 
   const set = patch => ctx.send({ type: 'setRules', patch });
   const rulesBox = ctx.host ? h('section',
+    ctx.local ? null : h('div.line', h('h3', '出題'), choices([['system', '系統出題'], ['turns', '大家輪流']], rules.setter ?? 'system', setter => set({ setter }))),
     ctx.local ? null : h('div.line', h('h3', '猜中後'), choices([['continue', '繼續猜'], ['end', '直接結束']], rules.afterHit, afterHit => set({ afterHit }))),
     ctx.local ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
     h('div.line', h('h3', '每次作答'), choices(R.TIME_OPTIONS.map(s => [s, `${s} 秒`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
-    : h('p.hint.center', `先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
+    : h('p.hint.center', `${rules.setter === 'turns' ? '大家輪流出題，' : ''}先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
 
   const last = !ctx.local && v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '上一場記分板'), scoreboard(v.players, v.history, v.you)) : null;
 
@@ -483,6 +515,36 @@ function lobby(v) {
       ? [v.problem ? h('p.hint.center', v.problem) : null,
         button(v.busy ? '出題中…' : '開始', () => ctx.send({ type: 'start' }), { class: 'primary', disabled: v.busy || !!v.problem })]
       : h('p.hint.center', '等房主按開始'));
+}
+
+// ── 輪流出題 ──
+function pickAnswer() {
+  const char = view.rules.subject === 'char';
+  openSearch({
+    title: char ? '出一個角色' : '出一部作品',
+    only: char ? 'char' : undefined,
+    map: item => (char && item.key ? { ...item, id: item.key } : item),
+    mark: () => null,
+    pick: item => {
+      if (!confirm(`就出「${item.title}」${item.work ? `（《${item.work}》）` : ''}？`)) return;
+      closeSheets();
+      ctx.send({ type: 'setAnswer', id: item.id });
+    },
+  });
+}
+function setting(v) {
+  const mine = v.setter === v.you;
+  const what = v.rules.subject === 'char' ? '角色' : '作品';
+  screen(`setting:${v.history.length}:${v.setter}`, [
+    topbar('出題'),
+    ctx.error ? h('p.alert', ctx.error) : null,
+    h('h1.outcome', mine ? '輪到你出題' : `等 ${nameOf(v.setter)} 出題`),
+    h('p.hint.center', mine ? `選一個${what}讓大家猜，這題你不猜。太簡單會扣分，拖很久才被猜中會加分。` : '選好就開始猜。'),
+    v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '記分板', h('small', standing(v))), scoreboard(v.players, v.history, v.you)) : null,
+  ], [
+    mine ? button(v.busy ? '出題中…' : `選${what}`, pickAnswer, { class: 'primary', disabled: v.busy }) : h('p.hint.center', v.busy ? '出題中…' : '出題人正在挑'),
+    ctx.host && !mine ? button('換下一位出題', () => ctx.send({ type: 'skipSetter' }), { class: 'link' }) : null,
+  ]);
 }
 
 // ── 對局 ──
@@ -591,6 +653,8 @@ function playing(v) {
       h('small', `剩 ${left} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`)),
     ctx.local ? null : button('戰況', openStandings, { class: 'standings' }),
     button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }));
+  const setterNote = v.setter === v.you && v.round.answer
+    ? h('p.lead', `這題是你出的：${v.round.answer.displayTitle}。按「進入觀戰」看大家猜。`) : null;
   const start = !guesses.length && mine ? h('p.lead', v.rules.subject === 'char'
     ? '在上面輸入角色名（或搜作品挑角色），隨便猜一個，線索就會出現在這裡。'
     : '在上面輸入作品名，隨便猜一部，線索就會出現在這裡。') : null;
@@ -613,12 +677,13 @@ function playing(v) {
 
   screen(`playing:${v.round.number}`, [
     ctx.error ? h('p.alert', ctx.error) : null,
+    setterNote,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
     !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
   ], mine ? [button('投降', () => {
     if (confirm(ctx.local ? '投降並看答案？' : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
   }, { class: 'surrender' })] : [
-    h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
+    h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : v.setter === v.you ? '等大家猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
   ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);
 }
@@ -628,6 +693,7 @@ function playing(v) {
 function myGain(v) {
   const g = v.history.at(-1)?.number === v.round.number ? v.history.at(-1).gains[v.you] : null;
   if (!g) return '你這題 0 分';
+  if (g.setter) return `你出題 ${g.points > 0 ? '+' : ''}${g.points}（${g.reason}）`;
   const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && (v.rules.subject === 'char' ? '猜到同系列角色 1' : '猜到同系列 1')].filter(Boolean);
   return `你這題 +${g.points}（${parts.join('、')}）`;
 }
@@ -653,6 +719,7 @@ function result(v) {
   screen(`result:${v.round.number}`, [
     topbar(competitive ? `第 ${v.round.number} 題` : '公布答案'),
     panes([h('h1.outcome', title),
+    competitive && v.setter ? h('p.hint.center', `${who(v.setter)} 出的題`) : null,
     competitive ? h('p.mygain', myGain(v)) : null,
     competitive && v.solvers.length > (series ? 0 : 1) ? h('p.hint.center', `這題猜中（依先後）：${v.solvers.map(who).join('、')}`) : null,
     a ? h('section.answer',
@@ -709,8 +776,14 @@ function announce(v) {
 }
 
 let stage = '';
+let present = null; // 上一次看到的玩家，用來發現中途加入的人
 function redraw() {
   if (!view || !ctx) return;
+  if (present && view.phase !== 'lobby') {
+    const newcomers = view.players.filter(p => !present.has(p.id) && p.id !== view.you);
+    if (newcomers.length) toast(`${newcomers.map(p => p.name).join('、')} 加入了遊戲`);
+  }
+  present = new Set(view.players.map(p => p.id));
   const now = `${view.phase}:${view.round?.number ?? 0}`;
   // 只通知「這支手機看著的那一題」新增的猜中者（重新整理回來不重播）
   const following = !ctx.local && stage === `active:${view.round?.number}`;
@@ -721,6 +794,7 @@ function redraw() {
   stage = now;
   if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
+  else if (view.phase === 'setting') setting(view);
   else result(view);
   refreshSheets();
   if (!fresh.length) return;
@@ -736,7 +810,9 @@ const guest = store.get(sessionStorage, 'guest');
 // 點分享連結進來：填過暱稱就直接進房間，沒填過先在首頁填一次
 const linked = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
 const savedName = store.get(localStorage, 'name');
-if (host?.room) startHost({ name: host.name, mode: host.mode, saved: host.room, code: host.room.code });
+const back = lastRoom();
+if (host?.room) startHost({ name: host.name, mode: host.mode, saved: host.room, code: host.room.code, key: host.key });
 else if (guest?.code) startGuest(guest.code, guest.name);
+else if (linked.length === 5 && back?.host && back.code === linked) home(); // 房主點到自己的分享連結
 else if (linked.length === 5 && savedName) startGuest(linked, savedName);
 else home();

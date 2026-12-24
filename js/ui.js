@@ -44,7 +44,7 @@ export function scoreboard(players, history, you) {
     h('thead', h('tr', h('th', '玩家'), h('th', '總分'), rounds.map(r => h('th', `第${r.number}題`)))),
     h('tbody', ranked.map(p => h('tr', { class: p.id === you ? 'mine' : '' },
       h('th', p.name), h('td.total', String(p.wins)),
-      rounds.map(r => { const n = r.gains[p.id]?.points; return h('td', n ? { class: 'got' } : {}, n ? `+${n}` : '0'); }))))));
+      rounds.map(r => { const n = r.gains[p.id]?.points; return h('td', n > 0 ? { class: 'got' } : {}, n > 0 ? `+${n}` : String(n ?? 0)); }))))));
 }
 
 // 大家猜的順序：一人一欄，由上往下是第 1、2、3 次。猜中的人依先後排在前面

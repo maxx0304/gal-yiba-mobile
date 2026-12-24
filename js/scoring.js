@@ -27,3 +27,15 @@ export function roundScores({ games, solvers, afterHit, maxGuesses }) {
   }
   return gains;
 }
+
+// 輪流出題時出題人的分數（仿 anime-character-guessr 的 calculateSetterScore）：
+// 太簡單扣分，拖到過半次數才有人猜中加分
+export function setterScore({ games, solvers, gains, maxGuesses }) {
+  const out = (points, reason) => ({ points, base: 0, big: 0, quick: 0, series: 0, setter: true, reason });
+  if (!solvers.length) return out(-1, '沒人猜中');
+  const big = solvers.find(id => gains[id]?.big);
+  if (big) return out(-Math.max(1, Math.floor(gains[big].points / 2)), '第一次就被猜中');
+  const tries = games[solvers[0]].guesses.length;
+  if (tries <= 3) return out(-1, '太簡單了');
+  return tries > maxGuesses / 2 ? out(1, '難度剛好') : out(0, '普通');
+}

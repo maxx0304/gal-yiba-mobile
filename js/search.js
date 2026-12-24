@@ -114,8 +114,8 @@ function kindButtons(current, pick, order = ['work', 'char']) {
 
 // 指定作品用的全螢幕面板。opts: { title, pick(item), mark(id) => 文字|null, toggle?: 可重複點選, onClose }
 export function openSearch(opts) {
-  let kind = 'work';
-  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', placeholder: '作品名或公司名', 'aria-label': '搜尋' });
+  let kind = opts.only ?? 'work';
+  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', placeholder: kind === 'char' ? '角色名或作品名' : '作品名或公司名', 'aria-label': '搜尋' });
   const tabs = kindButtons(() => kind, value => {
     if (kind === value) return;
     kind = value;
@@ -123,7 +123,7 @@ export function openSearch(opts) {
     input.placeholder = kind === 'work' ? '作品名或公司名' : '角色名';
     found.load();
   });
-  const form = h('form', { onsubmit: e => { e.preventDefault(); input.blur(); found.load(); } }, input, tabs.el);
+  const form = h('form', { onsubmit: e => { e.preventDefault(); input.blur(); found.load(); } }, input, opts.only ? null : tabs.el);
   const sheet = openSheet(opts.title, { full: true, head: form, onClose: () => { found.stop(); opts.onClose?.(); } });
   const found = finder({ ...opts, input, box: sheet.body, kind: () => kind });
   input.oninput = found.later;

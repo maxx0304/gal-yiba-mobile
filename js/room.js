@@ -2,7 +2,7 @@
 // 場景是面對面聚會：2–10 人同題搶答，房主按開始與下一題；也可以一個人練習。
 // 猜測判定沿用原作（js/core/）。
 import { defaultGameRules, comparisonKeys } from './core/domain.js';
-import { roundScores, END_BASE } from './scoring.js';
+import { roundScores, END_BASE, setterScore } from './scoring.js';
 import { createGameSessionForAnswer, submitGuess, visualNovelForRules, fameTierPoolSizes } from './core/game.js';
 import { defaultComparisonKeys } from './core/domain.js';
 import { CHAR_KEYS, characterGuess, compareList } from './character.js';
@@ -49,7 +49,17 @@ export function join(room, key, name) {
     if (room.phase === 'lobby') old.name = cleanName(name);
     return old;
   }
-  if (room.phase !== 'lobby') throw new Error('這個房間已經開始了');
+  if (room.phase !== 'lobby') {
+    // 換了瀏覽器或清掉資料的人：暱稱和某個斷線中的座位一樣，就接回那個座位
+    const gone = room.players.find(p => !p.online && p.name === cleanName(name));
+    if (gone) {
+      delete room.seats[gone.key];
+      Object.assign(gone, { key, online: true });
+      room.seats[key] = gone.id;
+      return gone;
+    }
+    // 其他人是中途加入：進行中的這一題先觀看，下一題開始一起猜
+  }
   if (room.players.length >= CAPACITY[room.rules.mode]) throw new Error('房間已滿');
   // 同一支手機斷線後再進來，沿用原本的編號（自己加的作品仍能移除）
   const id = room.seats[key] ?? `p${++room.seq}`;
@@ -74,6 +84,16 @@ function remove(room, id) {
 export function leave(room, id) {
   if (!findPlayer(room, id)) return;
   remove(room, id);
+  if (room.phase === 'setting') {
+    if (room.players.length < 2) return toLobby(room);
+    if (room.setter === id) beginSetting(room);
+    return;
+  }
+  // 房裡還有別人（含中途加入、還沒下場的）就不算棄賽
+  if (room.round && room.players.length > 1) {
+    if (room.phase === 'active') settleIfAllDone(room);
+    return;
+  }
   if ((room.phase === 'active' || room.phase === 'round_result') && room.rules.mode !== 'solo') {
     const left = Object.keys(room.round.games);
     if (left.length === 1) {
@@ -93,6 +113,7 @@ export function setRules(room, patch) {
   if (room.phase !== 'lobby') return;
   if (TIME_OPTIONS.includes(patch.roundTimeSeconds)) room.rules.roundTimeSeconds = patch.roundTimeSeconds;
   if (Number.isInteger(patch.targetScore) && patch.targetScore >= TARGET_MIN && patch.targetScore <= TARGET_MAX) room.rules.targetScore = patch.targetScore;
+  if (['system', 'turns'].includes(patch.setter) && room.rules.mode !== 'solo') room.rules.setter = patch.setter;
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
   if (SUBJECTS.includes(patch.subject)) {
     room.rules.subject = patch.subject;
@@ -133,7 +154,7 @@ export function startProblem(room) {
   if (room.phase !== 'lobby') return '已經開始了';
   const here = room.players.filter(p => p.online || p.id === hostId(room));
   if (room.rules.mode === 'race' && here.length < 2) return '等朋友加入（至少 2 人）';
-  if (room.custom.length && room.custom.length < CUSTOM_MIN) return `指定作品至少 ${CUSTOM_MIN} 部（或清空）`;
+  if (room.rules.setter !== 'turns' && room.custom.length && room.custom.length < CUSTOM_MIN) return `指定作品至少 ${CUSTOM_MIN} 部（或清空）`;
   return null;
 }
 
@@ -142,7 +163,18 @@ export function startMatch(room, answer, now = Date.now()) {
   if (problem) throw new Error(problem);
   for (const p of [...room.players]) if (!p.online && p.id !== hostId(room)) remove(room, p.id);
   resetScores(room);
-  startRound(room, answer, now);
+  room.lastSetter = null;
+  // 大家輪流出題時，先等第一位出題人選答案
+  if (room.rules.setter === 'turns') beginSetting(room);
+  else startRound(room, answer, now);
+}
+
+const seatNo = id => Number(String(id ?? '').slice(1));
+// 照座位順序換下一位在線上的人出題
+export function beginSetting(room) {
+  const here = room.players.filter(p => p.online || p.id === hostId(room)).sort((a, b) => seatNo(a.id) - seatNo(b.id));
+  const next = here.find(p => seatNo(p.id) > seatNo(room.lastSetter)) ?? here[0];
+  Object.assign(room, { phase: 'setting', setter: next.id, lastSetter: next.id, round: null, winnerId: null });
 }
 
 export function startRound(room, answer, now = Date.now()) {
@@ -152,10 +184,12 @@ export function startRound(room, answer, now = Date.now()) {
     : createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
   // 時限是每個人各自、每次作答重算（game.deadline）；原作的整局時限不用，設成很久以後
   const games = {};
+  const setter = room.rules.setter === 'turns' ? room.setter : null;
   for (const p of room.players) {
-    if (p.online) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [], deadline: now + limit(room), deadlineAt: new Date(now + 1e11).toISOString() };
+    if (p.online && p.id !== setter) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [], deadline: now + limit(room), deadlineAt: new Date(now + 1e11).toISOString() };
   }
-  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [] };
+  if (setter && !Object.keys(games).length) throw new Error('其他人都離線了');
+  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], setter };
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
@@ -195,7 +229,10 @@ function score(room, gains) {
 // 有人到目標分數就結束（同一題多人到達時，分數高者勝，同分並列），否則等房主按下一題
 function settle(room) {
   const { afterHit, maxGuesses } = room.rules;
-  score(room, roundScores({ games: room.round.games, solvers: room.round.solvers, afterHit, maxGuesses }));
+  const { games, solvers, setter } = room.round;
+  const gains = roundScores({ games, solvers, afterHit, maxGuesses });
+  if (setter && findPlayer(room, setter)) gains[setter] = setterScore({ games, solvers, gains, maxGuesses });
+  score(room, gains);
   if (room.rules.mode === 'solo') {
     room.phase = 'finished';
     return;
@@ -283,7 +320,7 @@ export function expire(room, now = Date.now(), skip = new Set()) {
 
 // 回大廳；記分板留著給大家看，下一場開始才歸零
 export function toLobby(room) {
-  Object.assign(room, { phase: 'lobby', round: null, winnerId: null });
+  Object.assign(room, { phase: 'lobby', round: null, winnerId: null, setter: null });
   room.players = room.players.filter(p => p.online);
   room.scores = Object.fromEntries(room.players.map(p => [p.id, room.scores[p.id] ?? 0]));
 }
@@ -297,7 +334,8 @@ const CHAR_ANSWER_FIELDS = ['id', 'displayTitle', 'originalTitle', 'cover', 'wor
 function sharedGuesses(room, id, reveal) {
   if (!room.round || room.rules.mode === 'solo') return null;
   const mine = room.round.games[id];
-  if (!reveal && (!mine || mine.status === 'active')) return null;
+  // 出題人本來就知道答案，可以直接看大家猜
+  if (!reveal && room.round.setter !== id && (!mine || mine.status === 'active')) return null;
   return Object.fromEntries(Object.entries(room.round.games).map(([pid, g]) => [pid, g.guesses]));
 }
 
@@ -322,13 +360,14 @@ export function viewFor(room, id, now = Date.now()) {
     round: room.round && {
       number: room.round.number,
       remainingMs: left(game),
-      answer: reveal ? Object.fromEntries((room.rules.subject === 'char' ? CHAR_ANSWER_FIELDS : ANSWER_FIELDS).map(k => [k, room.round.answer[k] ?? null])) : null,
+      answer: reveal || room.round.setter === id ? Object.fromEntries((room.rules.subject === 'char' ? CHAR_ANSWER_FIELDS : ANSWER_FIELDS).map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,
     everyone: sharedGuesses(room, id, reveal),
     winnerId: room.winnerId, matchWinnerIds: room.matchWinnerIds, history: room.history,
     // 依先後猜中的人（只有名字公開，答案要到這一題結束才給）
     solvers: room.round?.solvers ?? [],
+    setter: room.phase === 'setting' ? room.setter : room.round?.setter ?? null,
     problem: room.phase === 'lobby' ? startProblem(room) : null,
   };
 }

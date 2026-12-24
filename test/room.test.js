@@ -109,6 +109,41 @@ describe('對局', () => {
     expect(room.phase).toBe('finished');
     expect(room.scores[host] ?? 0).toBe(0);
   });
+  it('大家輪流出題：出題人不猜，結算後換下一位', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.setRules(room, { setter: 'turns' });
+    R.startMatch(room, null, T);
+    expect([room.phase, room.setter]).toEqual(['setting', host]);
+    R.startRound(room, answer, T);
+    expect(Object.keys(room.round.games)).toEqual([guest]);
+    expect(R.viewFor(room, host, T).round.answer.id).toBe(answer.id);
+    expect(R.viewFor(room, guest, T).round.answer).toBe(null);
+    R.surrender(room, guest);
+    expect(room.history[0].gains[host]).toMatchObject({ points: -1, setter: true, reason: '沒人猜中' });
+    R.beginSetting(room);
+    expect(room.setter).toBe(guest);
+    R.beginSetting(room);
+    expect(room.setter).toBe(host);
+  });
+  it('開打後用同樣暱稱接回斷線的座位', () => {
+    const { room, ids: [, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    const gone = R.findPlayer(room, guest);
+    gone.online = false;
+    expect(R.join(room, 'brand-new-key', gone.name).id).toBe(guest);
+    expect(R.findByKey(room, 'brand-new-key').online).toBe(true);
+  });
+  it('可以中途加入：這一題先看，下一題一起猜', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    const late = R.join(room, 'late-comer-key', '遲到的');
+    expect(R.viewFor(room, late.id, T).game).toBe(null);
+    R.surrender(room, host);
+    R.surrender(room, guest);
+    expect(room.phase).toBe('round_result');
+    R.startRound(room, other, T);
+    expect(R.viewFor(room, late.id, T).game.status).toBe('active');
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);

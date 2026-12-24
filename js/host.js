@@ -2,7 +2,7 @@
 import * as R from './room.js';
 import { fameTierPoolSizes } from './core/game.js';
 
-const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby']);
+const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby', 'skipSetter']);
 const GUESS_GRACE_MS = 20_000;
 // 猜測的作品／角色資料由猜的人自己查（各自的 VNDB 額度）；等太久沒送來，房主才自己查
 const DATA_WAIT_MS = 12_000;
@@ -103,6 +103,22 @@ export function createController({ room, services, notify, sendError, now = Date
     return queue;
   }
 
+  // 出題人選好答案：房主查資料後開局
+  async function setAnswer(seat, id) {
+    if (busy || room.phase !== 'setting' || seat !== room.setter) return;
+    if (!(chars() ? /^c\d+$/ : /^v\d+$/).test(id)) return;
+    busy = true;
+    notify();
+    try {
+      const answer = await (chars() ? services.fetchCharacter(id) : services.fetchVisualNovel(id));
+      if (room.phase === 'setting' && room.setter === seat) R.startRound(room, answer, now());
+    } catch (e) {
+      sendError(seat, e.message);
+    }
+    busy = false;
+    notify();
+  }
+
   function dispatch(seat, action) {
     if (!R.findPlayer(room, seat) || typeof action?.type !== 'string') return;
     if (HOST_ONLY.has(action.type) && seat !== R.hostId(room)) return;
@@ -117,11 +133,18 @@ export function createController({ room, services, notify, sendError, now = Date
         if (busy) return;
         const problem = R.startProblem(room);
         if (problem) return sendError(seat, problem);
+        if (room.rules.setter === 'turns') { R.startMatch(room, null, now()); break; }
         return withAnswer(seat, vn => R.startMatch(room, vn, now()));
       }
       case 'next':
         if (busy || room.phase !== 'round_result') return;
+        if (room.rules.setter === 'turns') { R.beginSetting(room); break; }
         return withAnswer(seat, vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
+      case 'setAnswer': return setAnswer(seat, action.id);
+      case 'skipSetter':
+        if (busy || room.phase !== 'setting') return;
+        R.beginSetting(room);
+        break;
       case 'setRules': R.setRules(room, action.patch ?? {}); break;
       case 'setPool': R.setPool(room, action.patch ?? {}); break;
       case 'poolAdd': R.poolAdd(room, seat, action.item); break;

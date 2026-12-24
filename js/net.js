@@ -7,8 +7,30 @@ export const newCode = () =>
 
 const makePeer = id => new window.Peer(id, window.PEER_OPTIONS);
 
+// 手機鎖屏、直接關掉時常常不會觸發「連線關閉」，太久沒心跳就當作斷線（客人每 4 秒送一次）
+const DEAD_MS = 15_000, CHECK_MS = 4000;
+
 export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
   const conns = new Map(); // playerId -> connection
+  const seen = new Map();  // playerId -> 最後一次收到訊息
+  let checked = Date.now();
+  const drop = id => {
+    const c = conns.get(id);
+    conns.delete(id);
+    seen.delete(id);
+    c?.close();
+    onClose(id);
+  };
+  const watch = setInterval(() => {
+    const now = Date.now();
+    // 房主自己被放到背景時計時器會停住，醒來不能把大家都當成斷線
+    const slept = now - checked > CHECK_MS * 2;
+    checked = now;
+    for (const [id, at] of seen) {
+      if (slept) seen.set(id, now);
+      else if (now - at > DEAD_MS) drop(id);
+    }
+  }, CHECK_MS);
   const peer = makePeer(PREFIX + code);
   peer.on('open', onReady);
   peer.on('error', e => onError(e.type));
@@ -19,13 +41,16 @@ export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
       if (typeof msg?.pid !== 'string' || msg.pid.length < 8 || msg.pid.length > 40) return;
       if (!pid) { pid = msg.pid; conns.get(pid)?.close(); conns.set(pid, conn); }
       else if (msg.pid !== pid) return; // 一條連線只能代表一個玩家
+      if (conns.get(pid) !== conn) return;
+      seen.set(pid, Date.now());
       onMessage(pid, msg);
     });
-    conn.on('close', () => { if (conns.get(pid) === conn) { conns.delete(pid); onClose(pid); } });
+    conn.on('close', () => { if (conns.get(pid) === conn) drop(pid); });
   });
   return {
     send: (id, msg) => { const c = conns.get(id); if (c?.open) c.send(msg); },
-    destroy: () => peer.destroy(),
+    wake: () => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); },
+    destroy: () => { clearInterval(watch); peer.destroy(); },
   };
 }
 
@@ -75,5 +100,7 @@ export function joinPeer(code, pid, name, { onMessage, onStatus }) {
     if (conn?.open && Date.now() - lastPong > 12000) { conn.close(); retry(); } else send({ type: 'ping' });
   }, 4000);
   connect();
-  return { send, destroy: () => { stopped = true; clearInterval(beat); clearTimeout(timer); clearTimeout(slow); peer?.destroy(); } };
+  // 切回畫面時不用等心跳逾時，直接重連
+  const wake = () => { if (!stopped && (!conn?.open || Date.now() - lastPong > 8000)) connect(); };
+  return { send, wake, destroy: () => { stopped = true; clearInterval(beat); clearTimeout(timer); clearTimeout(slow); peer?.destroy(); } };
 }
