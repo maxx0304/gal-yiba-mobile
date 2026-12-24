@@ -313,4 +313,5 @@ details .board-scroll { border:0; }
 .theme i { position:absolute; top:3px; left:3px; width:28px; height:28px; border-radius:50%; background:var(--surface); box-shadow:var(--shadow); transition:transform .18s ease-out; }
 .theme[aria-checked=true] i { transform:translateX(32px); }
 .theme[aria-checked=false] span:first-child, .theme[aria-checked=true] span:nth-child(2) { color:var(--accent); }
-.theme.corner { position:absolute; top:12px; right:12px; }
+.corner { position:absolute; top:12px; right:12px; display:flex; align-items:center; gap:6px; }
+.corner .help { width:36px; min-height:36px; height:36px; padding:0; border-radius:50%; font-weight:700; flex:none; }
