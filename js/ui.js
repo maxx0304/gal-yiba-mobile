@@ -1,5 +1,6 @@
 // 畫面元件
-import { LABELS, formatValue, symbol, verdictText, tagText } from './format.js';
+import { LABELS, formatValue, verdictText, tagText } from './format.js';
+import { voteTierThresholds } from './core/comparison.js';
 export { LABELS, formatValue, tagText };
 import { clueFor } from './clues.js';
 
@@ -44,15 +45,16 @@ export const castRow = cast => (cast?.length
   ? h('div.cast', cast.map(c => h('figure', cover(c.image, c.name, 'portrait'), h('figcaption', c.name))))
   : null);
 
-export const pip = r => h(`i.pip.${r.status}`, { 'aria-label': verdictText(r) }, symbol(r));
 
 // 線索板：同樣的版面，整理所有猜測後「目前知道什麼」
 export function clueBoard(keys, guesses) {
   return h('article.guess.board', h('dl.facts', keys.map(key => {
     const clue = clueFor(key, guesses);
-    const tone = clue.state === 'solved' ? 'exact' : 'partial';
+    // 清單型的 yes 是確定有的；範圍型（年份、評分、票數）只有確定時才是綠色
+    const tone = clue.state === 'solved' || clue.hint ? 'exact' : 'partial';
     return [h('dt', { 'data-key': key }, LABELS[key]), h('dd', { 'data-key': key },
       clue.yes.map(t => h(`span.val.${tone}`, t)),
+      (clue.hint ?? []).map(t => h('span.val.partial', t)),
       clue.no.map(t => h('span.val.not', { 'aria-label': `不是${t}` }, t)),
       clue.state === 'none' ? h('span.val.blank', '?') : null)];
   })));
@@ -65,6 +67,13 @@ const ROWS = [
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
 ];
+// 票數只比級距，直接寫級距，不寫實際數字
+function tierText(key, value) {
+  const t = voteTierThresholds[key];
+  const i = t.filter(n => value >= n).length;
+  const n = x => x.toLocaleString('zh-TW');
+  return i === t.length ? `${n(t[i - 1])} 票以上` : `${n(i ? t[i - 1] : 0)}–${n(t[i] - 1)} 票`;
+}
 const SOURCE = { vndbRating: 'VNDB ', bangumiRating: 'BGM ', vndbVoteCount: 'VNDB ', bangumiVoteCount: 'BGM ' };
 const same = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 
@@ -85,18 +94,19 @@ export function chips(r) {
     if (r.hint === 'same_family') list.push(chip('partial', '同集團', '≈', `${name}：同一集團的品牌`));
     return list;
   }
-  const text = `${SOURCE[r.key] ?? ''}${formatValue(r.key, r.guessValue)}`;
+  const value = r.basis === 'tier' ? tierText(r.key, r.guessValue) : formatValue(r.key, r.guessValue);
+  const text = `${SOURCE[r.key] ?? ''}${value}`;
   const mark = r.direction === 'higher' ? '↑' : r.direction === 'lower' ? '↓' : { exact: '✓', partial: '≈' }[r.status] ?? '';
   return [chip(r.status, text, mark, `${name}：${text}，${verdictText(r)}`)];
 }
 
-export function guessCard(g) {
+export function guessCard(g, { cast = true } = {}) {
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',
     h('header', cover(g.cover, g.displayTitle),
       h('div', h('b', g.displayTitle), h('small', `第 ${g.guessNumber} 次`)),
       g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : '同系列')),
-    castRow(g.cast),
+    cast ? castRow(g.cast) : null,
     h('dl.facts', ROWS.map(([label, keys]) => {
       const present = keys.filter(k => byKey.has(k));
       return present.length ? [h('dt', label), h('dd', present.flatMap(k => chips(byKey.get(k))))] : null;

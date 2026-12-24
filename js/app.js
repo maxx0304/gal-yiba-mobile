@@ -6,7 +6,7 @@ import { pickAnswerId, fetchVisualNovel } from './vndb.js';
 import { openSearch } from './search.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, pip, guessCard, clueBoard, castRow, LABELS, TIERS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, castRow, LABELS, TIERS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -29,9 +29,11 @@ function screen(name, body, actions = []) {
   const opened = same ? [...root.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id) : [];
   screenName = name;
   root.className = name.split(':')[0];
+  const scrolled = same ? [...root.querySelectorAll('.cast')].map(el => el.scrollLeft) : [];
   const foot = [actions].flat(Infinity).filter(Boolean);
   root.replaceChildren(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
   for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
+  root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
   window.scrollTo(0, same ? y : 0);
 }
 
@@ -55,14 +57,15 @@ function howTo() {
     render: () => [
       h('p', '系統藏了一部視覺小說。你隨便猜一部，就會知道它和答案哪裡一樣、哪裡不一樣。8 次內猜中就贏。'),
       h('ul.legend',
-        h('li', pip({ status: 'exact' }), '一樣'),
-        h('li', pip({ status: 'partial' }), '接近（年份差 5 年內、評分差 1 分內、清單有重疊）'),
-        h('li', pip({ status: 'miss' }), '不一樣'),
-        h('li', pip({ status: 'unknown' }), '資料不足，看不出來'),
-        h('li', pip({ status: 'partial', direction: 'higher' }), '答案比你猜的高／晚／多票；↓ 相反'),
-        h('li', pip({ status: 'partial', hint: 'more' }), '答案的項目比你猜的多；− 表示比較少')),
+        h('li', h('span.val.exact', '2009 ✓'), '和答案一樣'),
+        h('li', h('span.val.partial', '2009 ↑'), '接近，答案更晚／更高'),
+        h('li', h('span.val.miss', '2016 ↓'), '差很多，答案更早／更低'),
+        h('li', h('span.val.miss', '奇幻'), '答案沒有這個'),
+        h('li', h('span.val.partial', '答案還有 ＋'), '答案的項目比你猜的多'),
+        h('li', h('span.val.unknown', '沒有資料'), '看不出來')),
+      h('p', '年份差 5 年內、評分差 1 分內算接近；票數只比級距。'),
       h('p', '每猜一次多一張卡，最新的在最上面。清單型的項目（開發商、平台、髮色、標籤）一個一個上色，綠色的就是答案也有的。'),
-      h('p', '上面切到「整理」，把猜過的結果合起來：綠色是確定的，黃色是範圍，劃掉的是確定不是。'),
+      h('p', '切到「線索整理」，把猜過的結果合起來：綠色是確定的，黃色是範圍，劃掉的是確定不是。'),
       h('p', '大家猜同一部，先猜中的人拿下這一題。房主的手機就是伺服器，螢幕要一直開著。'),
       credit(),
     ],
@@ -93,7 +96,7 @@ function home(error) {
   screen('home', [
     h('header.hero', h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'),
       h('div.sample', { 'aria-hidden': 'true' },
-        h('span.exact', '開發商 ✓'), h('span.partial', '2009 ↑'), h('span.miss', '髮色 ✕'))),
+        h('span.exact', '開發商 ✓'), h('span.partial', '2009 ↑'), h('span.miss', '奇幻'))),
     error ? h('p.alert', { role: 'alert' }, error) : null,
     friends,
     invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
@@ -115,6 +118,7 @@ function startHost({ name, mode = 'race', saved = null, code = newCode() }) {
   const room = saved || R.createRoom(code, mode);
   if (saved) for (const p of room.players) if (p.key !== pid) p.online = false;
   const me = R.findByKey(room, pid) ?? R.join(room, pid, name);
+  if (!saved) { room.rules.pool.fameTier = 'novice'; if (!local) room.rules.bestOf = 3; }
   let net = null, error = '', timer = null, closed = false;
 
   const persist = () => store.set(sessionStorage, 'host', { room, name, mode });
@@ -241,6 +245,7 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).pad
 const secondsLeft = until => Math.max(0, Math.ceil((until - Date.now()) / 1000));
 setInterval(() => {
   const timer = document.getElementById('timer');
+  for (const el of document.querySelectorAll('[data-countdown]')) el.textContent = `剩 ${clock(secondsLeft(deadline))}`;
   if (timer) {
     timer.textContent = clock(secondsLeft(deadline));
     timer.classList.toggle('low', secondsLeft(deadline) <= 30);
@@ -324,8 +329,8 @@ function lobby(v) {
 
   const set = patch => ctx.send({ type: 'setRules', patch });
   const rulesBox = ctx.host ? h('section',
-    ctx.local ? null : [h('h3', '玩幾題'), choices(R.BEST_OF.map(n => [n, `${n} 題`]), rules.bestOf, bestOf => set({ bestOf }))],
-    h('h3', '每題時間'), choices(R.TIME_OPTIONS.map(s => [s, `${s / 60} 分鐘`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds })))
+    ctx.local ? null : h('div.line', h('h3', '玩幾題'), choices(R.BEST_OF.map(n => [n, `${n} 題`]), rules.bestOf, bestOf => set({ bestOf }))),
+    h('div.line', h('h3', '每題時間'), choices(R.TIME_OPTIONS.map(s => [s, `${s / 60} 分`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
     : h('p.hint.center', `${rules.bestOf} 題・每題 ${rules.roundTimeSeconds / 60} 分鐘`);
 
   screen('lobby', [topbar(ctx.local ? '練習' : '房間'), alert, invite, players, pool, rulesBox],
@@ -339,6 +344,7 @@ function lobby(v) {
 function openGuess() {
   openSearch({
     title: '猜哪一部？',
+    aside: h('span.countdown', { 'data-countdown': '' }, `剩 ${clock(secondsLeft(deadline))}`),
     confirm: '就猜',
     mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
     pick: item => ctx.send({ type: 'guess', id: item.id }),
@@ -354,7 +360,7 @@ function openStandings() {
       return h('ul.players', [...v.players].sort((a, b) => b.wins - a.wins || (b.best ?? -1) - (a.best ?? -1)).map(p => h('li',
         h('span.who', p.name, p.id === v.you ? h('small', '（你）') : null),
         h('span.used', { 'aria-label': `已猜 ${p.count} 次` }, Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < p.count ? 'on' : '' }))),
-        h('small.state', !p.online ? '斷線' : word[p.status] ?? (p.best === null ? '還沒猜' : `中 ${p.best} 項`)),
+        h('small.state', !p.online ? '斷線' : word[p.status] ?? (p.best === null ? '還沒猜' : `最多中 ${p.best} 項`)),
         v.rules.bestOf > 1 ? h('b', `${p.wins} 分`) : null)));
     },
   });
@@ -382,14 +388,18 @@ function playing(v) {
   screen(`playing:${v.round.number}`, [
     header, ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    h('div.tabs', choices([['guess', '猜'], ['board', '整理']], tab, x => { tab = x; screenName = ''; redraw(); })),
-    tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)] : [start, [...guesses].reverse().map(guessCard)],
+    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })),
+    tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)] : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
   ], mine
     ? button(v.pending ? '查資料中…' : '猜一部作品', openGuess, { class: 'primary', disabled: v.pending })
     : h('p.hint.center', v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'));
 }
 
 // ── 結算 ──
+function standing(v) {
+  const me = v.players.find(p => p.id === v.you);
+  return `你 ${me?.wins ?? 0} 分・第 ${1 + v.players.filter(p => p.wins > (me?.wins ?? 0)).length} 名`;
+}
 function result(v) {
   const done = v.phase === 'finished';
   const competitive = !ctx.local;
@@ -407,10 +417,9 @@ function result(v) {
     h('h1.outcome', title),
     a ? h('section.answer',
       cover(a.cover, a.displayTitle, 'big'),
-      h('h2', a.displayTitle),
-      a.originalTitle !== a.displayTitle ? h('p.hint', a.originalTitle) : null) : null,
+      h('div', h('h2', a.displayTitle), a.originalTitle !== a.displayTitle ? h('p.hint', a.originalTitle) : null)) : null,
     a ? castRow(a.cast) : null,
-    competitive ? h('details', { 'data-id': 'score' }, h('summary', '記分板'), h('ul.scores', [...v.players].sort((x, y) => y.wins - x.wins).map(p => h('li', { class: p.id === (done ? v.matchWinnerId : v.winnerId) ? 'won' : '' },
+    competitive ? h('details', { 'data-id': 'score' }, h('summary', '記分板', h('small', standing(v))), h('ul.scores', [...v.players].sort((x, y) => y.wins - x.wins).map(p => h('li', { class: p.id === (done ? v.matchWinnerId : v.winnerId) ? 'won' : '' },
       h('span', p.name, p.id === v.you ? h('small', '（你）') : null),
       h('small', `猜了 ${p.count} 次`), v.rules.bestOf > 1 ? h('b', `${p.wins} 分`) : null)))) : null,
     a ? h('details', { 'data-id': 'fields' }, h('summary', '答案的資料'), h('dl', keys.map(k => [h('dt', LABELS[k]), h('dd', formatValue(k, a[k]))])),
@@ -423,8 +432,12 @@ function result(v) {
     : button(v.busy ? '出題中…' : done ? '再玩一場' : '下一題', () => ctx.send({ type: done ? 'lobby' : 'next' }), { class: 'primary', disabled: v.busy }));
 }
 
+let stage = '';
 function redraw() {
   if (!view || !ctx) return;
+  const now = `${view.phase}:${view.round?.number ?? 0}`;
+  if (stage && now !== stage) closeSheets();
+  stage = now;
   if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
   else result(view);

@@ -96,7 +96,7 @@ export function openSearch(opts) {
 
   input.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 350); };
   const form = h('form', { onsubmit: e => { e.preventDefault(); input.blur(); clearTimeout(timer); load(); } }, input, h('div.seg', tabs));
-  const sheet = openSheet(opts.title, { full: true, head: form, foot, onClose: () => { clearTimeout(timer); seq++; opts.onClose?.(); } });
+  const sheet = openSheet(opts.title, { full: true, aside: opts.aside, head: form, foot, onClose: () => { clearTimeout(timer); seq++; opts.onClose?.(); } });
   sheet.body.append(status, list, tail);
   sheet.body.onscroll = loadMore;
   sheet.refresh = () => { const y = sheet.body.scrollTop; draw(); sheet.body.scrollTop = y; };

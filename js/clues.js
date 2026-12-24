@@ -13,6 +13,7 @@ const norm = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 // state: solved 已確定｜narrowed 有範圍或部分命中｜excluded 只知道不是什麼｜none 還沒線索
 // yes：已知的內容（一個一個的標籤）；no：確定沒有的
 const none = { state: 'none', yes: [], no: [] };
+// hint：部分推論（至少幾個、同集團），用黃色；yes 裡的都是確定的值才用綠色
 const known = (state, ...yes) => ({ state, yes, no: [] });
 
 function numeric(key, list) {
@@ -73,10 +74,11 @@ function sets(key, list) {
   if (exact) return { state: 'solved', yes: exact.map(one), no: [] };
   for (const k of yes.keys()) no.delete(k);
   const have = [...yes.values()].map(one);
-  if (family) have.push(`和${formatValue(key, family)}同集團`);
-  if (more > 1) have.push(`至少 ${more} 個`);
+  const hint = [];
+  if (family) hint.push(`和${formatValue(key, family)}同集團`);
+  if (more > 1) hint.push(`至少 ${more} 個`);
   const not = [...no.values()].map(one);
-  return { state: have.length ? 'narrowed' : not.length ? 'excluded' : 'none', yes: have, no: not };
+  return { state: have.length || hint.length ? 'narrowed' : not.length ? 'excluded' : 'none', yes: have, hint, no: not };
 }
 
 function choice(key, list) {

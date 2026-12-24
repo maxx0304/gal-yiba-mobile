@@ -61,7 +61,7 @@ async function guess(page, query, id) {
   await searchSheet(page, query, id);
   await page.getByRole('button', { name: /^就猜/ }).click();
 }
-const done = page => page.locator('.sheet > header').last().getByRole('button', { name: '完成' }).click();
+const done = page => page.locator('.sheet > header').last().getByRole('button', { name: '關閉' }).click();
 const WORKS = [['CLANNAD', 'v4'], ['命運石之門', 'v2002'], ['千恋万花', 'v19073']];
 const NAMES = Object.fromEntries(WORKS.map(([q, id]) => [id, q]));
 async function addWorks(page) {
@@ -126,12 +126,12 @@ try {
   await a.waitForTimeout(2500);
   await shot(a, '04-card');
   await shot(a, '05-cards', true);
-  await tap(a, '整理');
+  await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
   check(await a.locator('.board dt').count() === 12, '線索板 12 項整理目前已知');
   check(await a.evaluate(() => document.querySelector('footer.dock').getBoundingClientRect().top >= document.querySelector('.board').getBoundingClientRect().bottom - 1), '線索板在一個畫面裡看得完');
   await shot(a, '06-board');
-  await tap(a, '猜');
+  await tap(a, '猜測紀錄');
   await host.getByRole('button', { name: '戰況' }).click();
   await host.locator('.sheet .players', { hasText: /中 \d+ 項/ }).waitFor();
   await shot(host, '07b-standings');
@@ -150,7 +150,11 @@ try {
   await done(host);
   check(true, '房主重新整理後房間仍在、玩家自動接回');
 
+  await a.getByRole('button', { name: '猜一部作品' }).click();
+  await a.locator('.sheet .countdown').waitFor();
   await guess(b, NAMES[answer], answer);
+  await a.locator('.scrim').waitFor({ state: 'detached' });
+  check(true, '別人猜中時，開著的搜尋會自動關掉');
   await see(b, '你猜中了！');
   await see(host, '阿豪 搶先猜中');
   check(await host.locator('ul.scores').isHidden(), '記分板預設收合');

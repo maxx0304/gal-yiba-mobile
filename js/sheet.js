@@ -2,7 +2,7 @@
 import { h, button } from './ui.js';
 
 const open = [];
-export function openSheet(title, { full = false, head = null, foot = null, render = null, onClose } = {}) {
+export function openSheet(title, { full = false, aside = null, head = null, foot = null, render = null, onClose } = {}) {
   const body = h('div.sheet-body');
   const sheet = {
     body,
@@ -26,7 +26,7 @@ export function openSheet(title, { full = false, head = null, foot = null, rende
   };
   sheet.el = h('div.scrim', { onclick: e => { if (e.target === sheet.el) sheet.close(); } },
     h('div.sheet', { class: full ? 'full' : '', role: 'dialog', 'aria-label': title },
-      h('header', h('h2', title), button('完成', () => sheet.close(), { class: 'link' })),
+      h('header', h('h2', title), aside, button('關閉', () => sheet.close(), { class: 'link' })),
       head, body, foot));
   document.body.append(sheet.el);
   document.body.classList.add('locked');
