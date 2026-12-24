@@ -456,7 +456,8 @@ function openPool() {
 const topbar = title => h('nav.topbar',
   button(ctx.local ? '首頁' : '離開', ctx.quit, { class: 'link' }), h('h2', title), button('怎麼玩', howTo, { class: 'link' }));
 
-const DIFFICULTY = [['novice', '萌新', '前100'], ['standard', '小資歷', '前250'], ['veteran', '老資歷', '前500'], ['master', '婆羅門', '前1024']];
+// 第三欄是依熱度（VNDB 評分人數）排的前幾名
+const DIFFICULTY = [['hot', '超熱門', '熱度前50'], ['novice', '萌新', '熱度前100'], ['standard', '小資歷', '熱度前250'], ['veteran', '老資歷', '熱度前500'], ['master', '婆羅門', '熱度前1024']];
 
 // 大家指定的作品直接列在大廳：每個人都能加、都看得到是誰加的
 function picks(v) {

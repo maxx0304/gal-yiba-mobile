@@ -2,7 +2,7 @@ import { platformsOf } from '../js/vndb.js';
 import { describe, expect, it } from 'vitest';
 import { matchSubject, summaryOf } from '../js/bangumi.js';
 import {
-  summarizeReleases, hairColors, toVisualNovel, poolFilters, pickAnswerId, indexEntry, searchIndex, seriesKeys, api, safeImage,
+  summarizeReleases, hairColors, toVisualNovel, poolFilters, pickAnswerId, indexEntry, searchIndex, seriesKeys, searchKey, romaji, api, safeImage,
 } from '../js/vndb.js';
 
 const release = (patch, rtype = 'complete') => ({ official: true, vns: [{ id: 'v1', rtype }], producers: [], has_ero: false, minage: 0, released: '2004-04-28', ...patch });
@@ -94,6 +94,15 @@ describe('平台', () => {
   });
 });
 
+
+describe('日文搜尋', () => {
+  it('平假名片假名互通，讀音可以對到羅馬字', () => {
+    expect(searchKey('サクラノ')).toBe(searchKey('さくらの'));
+    expect(romaji(searchKey('センレンバンカ'))).toBe('senrenbanka');
+    expect(romaji('しゅがーっこ')).toBe('shugakko');
+    expect(romaji('千恋')).toBe('');
+  });
+});
 
 describe('同系列', () => {
   const rel = (id, relation) => ({ id, relation, relation_official: true });

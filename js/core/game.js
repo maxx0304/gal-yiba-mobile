@@ -1,6 +1,7 @@
 import { compareGuess, compareTitle } from "./comparison.js";
 import { selectImportantTags } from "./catalog.js";
 const fameTierPoolSizes = {
+  hot: 50,
   novice: 100,
   standard: 250,
   veteran: 500,

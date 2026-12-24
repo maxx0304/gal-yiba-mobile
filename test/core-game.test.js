@@ -116,6 +116,7 @@ describe("filterAnswerPool", () => {
       })
     );
     expect(fameTierPoolSizes).toEqual({
+      hot: 50,
       novice: 100,
       standard: 250,
       veteran: 500,

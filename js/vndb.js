@@ -63,9 +63,36 @@ export function listItem(vn, match) {
 
 // 熱門前 500 部抓一次存在手機裡，之後搜尋直接在本機比對。
 // 聚會時同一個 Wi-Fi 共用 VNDB 的次數上限（5 分鐘 200 次），不能每打一個字就查一次。
-const INDEX_KEY = 'vn-index', INDEX_MS = 7 * 86400_000, INDEX_PAGES = 5, PAGE_SIZE = 12;
+const INDEX_KEY = 'vn-index2', INDEX_MS = 7 * 86400_000, INDEX_PAGES = 5, PAGE_SIZE = 12;
 const INDEX_FIELDS = `${LIST_FIELDS},aliases`;
-export const searchKey = s => toSimplified(String(s ?? '')).normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');
+// 比對用的寫法：繁簡、全半形、大小寫、平假名片假名都視為相同
+const toHiragana = s => s.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+export const searchKey = s => toHiragana(toSimplified(String(s ?? '')).normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, ''));
+
+// 打假名讀音也找得到只有羅馬字的標題（せんれんばんか → senrenbanka）
+const ROMA = {};
+'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ'.split('')
+  .forEach((k, i) => { ROMA[k] = ('a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa wo n '
+    + 'ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po').split(' ')[i]; });
+const SMALL = { ゃ: 'a', ゅ: 'u', ょ: 'o' }, VOWEL = { ぁ: 'a', ぃ: 'i', ぅ: 'u', ぇ: 'e', ぉ: 'o' };
+export function romaji(key) {
+  if (!/^[ぁ-ゖー]+$/.test(key)) return '';
+  let out = '', double = false;
+  for (const c of key) {
+    if (c === 'っ') { double = true; continue; }
+    if (c === 'ー') continue;
+    if (SMALL[c]) out = out.replace(/(sh|ch|j)i$/, `$1${SMALL[c]}`).replace(/i$/, `y${SMALL[c]}`);
+    else if (VOWEL[c]) out = out.slice(0, -1) + VOWEL[c];
+    else {
+      const r = ROMA[c] ?? '';
+      out += (double ? r[0] ?? '' : '') + r;
+    }
+    double = false;
+  }
+  return out;
+}
+// 常用假名稱呼，VNDB 查不到
+const MAKER_ALIAS = { きー: 'Key', ゆずそふと: 'Yuzusoft' };
 
 export function indexEntry(vn) {
   const names = [vn.title, vn.alttitle, ...(vn.titles ?? []).map(t => t.title), ...(vn.aliases ?? [])];
@@ -84,7 +111,7 @@ const indexPage = page => post('vn', {
 let filling = null;
 function fillIndex() {
   if (index.length >= INDEX_PAGES * 100) return;
-  filling ??= (async () => {
+  return filling ??= (async () => {
     for (let page = 2; page <= INDEX_PAGES; page++) index.push(...(await indexPage(page)).results.map(indexEntry));
     try { globalThis.localStorage.setItem(INDEX_KEY, JSON.stringify({ at: Date.now(), list: index })); } catch { /* 空間不足 */ }
   })().catch(() => {});
@@ -134,6 +161,14 @@ export function nearness(q, names) {
 
 const asDev = e => ({ ...e.item, match: `開發商：${e.dev}` });
 function exactMatches(list, q) {
+  const r = romaji(q);
+  if (r.length >= 4) {
+    const direct = literalMatches(list, q), seen = new Set(direct.map(x => x.id));
+    return [...direct, ...literalMatches(list, r).filter(x => !seen.has(x.id))];
+  }
+  return literalMatches(list, q);
+}
+function literalMatches(list, q) {
   const byTitle = list.filter(e => e.names.some(n => n.includes(q)));
   const rank = e => (e.names.includes(q) ? 0 : e.names.some(n => n.startsWith(q)) ? 1 : 2);
   byTitle.sort((a, b) => rank(a) - rank(b));
@@ -196,7 +231,8 @@ async function companyWorks(query, titleHits) {
 // 本機找得到就馬上回；公司旗下作品另外給一個 extra()，查到再接在後面
 // 清單還沒補齊時查到的結果，補齊後要重算，所以快取鍵帶目前筆數
 const allMatches = async query => {
-  await loadIndex().then(fillIndex, () => {});
+  // 剛開頁時清單只有前 100 部，等它補齊（最多 3 秒），不然第一次搜尋會漏
+  await loadIndex().then(() => Promise.race([fillIndex(), api.wait(3000)]), () => {});
   return matchesFor(query, index.length);
 };
 const dedupe = (items, key) => [...new Map(items.map(x => [x[key], x])).values()];
@@ -207,8 +243,13 @@ const matchesFor = (query, size) => cached(`s:${size}:${query}`, async () => {
   const local = exact.length ? exact : near;
   // 作品名已經對到很多筆，就不是在找公司，省一次查詢（同一個 Wi-Fi 共用 VNDB 額度）
   const titleHits = local.filter(x => !x.match).length;
-  const companies = titleHits >= 5 ? null : () => cached(`co:${query}`, () => companyWorks(query, titleHits)).catch(() => []);
-  if (exact.length) return { items: exact, companies };
+  const companies = titleHits >= 5 ? null
+    : () => cached(`co:${query}`, () => companyWorks(MAKER_ALIAS[q] ?? query, titleHits)).catch(() => []);
+  // 本機有對到但不多：清單外的作品晚一點從 VNDB 補上
+  if (exact.length) {
+    const more = companies && (async () => dedupe([...await companies(), ...await remoteList(query).catch(() => [])], 'id'));
+    return { items: exact, companies: more };
+  }
   // 本機沒有照字面對得上的：公司或冷門作品，只能等查詢回來
   const works = companies ? await companies() : [];
   if (!near.length) return { items: works.length ? works : await remoteList(query), companies: null };
@@ -284,6 +325,9 @@ export const searchCharacters = query => cached(`c:${query}`, async () => {
   const cast = await charactersOfWorks(q).catch(() => []);
   let named = await charactersByName(query).catch(e => { if (!cast.length) throw e; return []; });
   // 已經認出是哪部作品時，名字不像的查詢結果多半無關
+  await loadIndex().catch(() => {});
+  const rank = new Map(index.map((e, i) => [e.item.id, i]));
+  named = [...named].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
   // 名字照字面對得上的排前面，只是「有點像」的排在那部作品的角色後面
   let items = named;
   if (cast.length) items = [...named.filter(c => nameGap(q, c) === 0), ...cast, ...named.filter(c => nameGap(q, c) > 0 && likeName(q, c))];
