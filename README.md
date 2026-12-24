@@ -34,6 +34,14 @@
 | 自訂比較項、標籤篩選、BO7、平局重賽 | 為了介面簡單而拿掉 |
 | 背景音樂 | 授權不明，沒有搬 |
 
+## 參考
+| 專案 | 參考了什麼 | 授權 |
+| --- | --- | --- |
+| [kennylimz/anime-character-guessr](https://github.com/kennylimz/anime-character-guessr) | 計分方式、猜測線索的呈現、輸入框與下拉搜尋的配置、猜完後觀看他人與猜測順序表 | CC BY-NC 4.0 |
+| [nutlope/hallmark](https://github.com/nutlope/hallmark) | 配色與圓角（Cobalt 主題） | MIT |
+
+只參考玩法規則與設計，程式自行撰寫，沒有複製它們的程式碼或圖片素材。
+
 ## 開發
     python3 -m http.server 8000
     npm install

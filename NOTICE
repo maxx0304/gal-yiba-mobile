@@ -62,3 +62,12 @@ Music and audio files of the original project are not included.
 
 Bundled third-party software in vendor/ (license texts alongside):
   PeerJS (MIT), qrcode-generator (MIT), opencc-js (MIT / Apache-2.0 data)
+
+Design and rule references (no source code or assets copied):
+  anime-character-guessr by kennylimz, CC BY-NC 4.0
+    https://github.com/kennylimz/anime-character-guessr
+    Scoring method, clue presentation, search dropdown layout,
+    watching other players and the guess-order table.
+  Hallmark, MIT
+    https://github.com/nutlope/hallmark
+    Colour palette and corner radius (Cobalt theme).

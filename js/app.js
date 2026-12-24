@@ -51,7 +51,7 @@ const credit = () => {
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
   return h('p.credit',
     '資料來自 ', link('https://vndb.org', 'VNDB'), '（', link('https://opendatacommons.org/licenses/odbl/1-0/', 'ODbL'), '）與 ',
-    link('https://bgm.tv', 'Bangumi'), '。改自 ', link('https://github.com/komariChikaA/gal-yiba', 'komariChikaA/gal-yiba'), '（MIT）。');
+    link('https://bgm.tv', 'Bangumi'), '。改自 ', link('https://github.com/komariChikaA/gal-yiba', 'komariChikaA/gal-yiba'), '（MIT），計分與介面參考 ', link('https://github.com/kennylimz/anime-character-guessr', 'anime-character-guessr'), '。');
 };
 
 // ── 怎麼玩 ──
