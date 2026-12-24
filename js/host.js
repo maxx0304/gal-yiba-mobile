@@ -81,7 +81,7 @@ export function createController({ room, services, notify, sendError, now = Date
       case 'poolAdd': R.poolAdd(room, seat, action.item); break;
       case 'poolRemove': R.poolRemove(room, seat, action.id); break;
       case 'leave': R.leave(room, seat); break;
-      case 'lobby': if (room.phase === 'finished') R.toLobby(room); break;
+      case 'lobby': if (!busy && (room.phase === 'finished' || room.phase === 'round_result')) R.toLobby(room); break;
       default: return;
     }
     notify();

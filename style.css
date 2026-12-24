@@ -217,3 +217,21 @@ summary small + ::after, summary:has(small)::after { margin-left:0; }
 .announce .primary { min-height:50px; }
 @keyframes pop { from { transform:scale(.9); opacity:0; } }
 @media (prefers-reduced-motion:reduce) { .announce > div { animation:none; } }
+
+.notices { position:fixed; z-index:9; left:12px; right:12px; top:max(8px,env(safe-area-inset-top)); display:flex; flex-direction:column; align-items:center; gap:6px; pointer-events:none; }
+.notice { background:var(--ink); color:var(--bg); border-radius:var(--radius); padding:8px 16px; font-size:.9rem; max-width:100%; overflow-wrap:anywhere; box-shadow:var(--shadow); animation:pop .18s ease-out; }
+@media (prefers-reduced-motion:reduce) { .notice { animation:none; } }
+
+.stepper { flex:1; display:flex; align-items:center; gap:8px; }
+.stepper button { width:64px; min-height:44px; font-size:1.3rem; }
+.stepper output { flex:1; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+.board-scroll { overflow-x:auto; overscroll-behavior-x:contain; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); flex:none; }
+.scoreboard { border-collapse:collapse; width:100%; font-size:.85rem; font-variant-numeric:tabular-nums; }
+.scoreboard th, .scoreboard td { padding:6px 10px; text-align:center; white-space:nowrap; border-top:1px solid var(--line); }
+.scoreboard thead th { border-top:0; color:var(--muted); font-weight:500; font-size:.75rem; }
+.scoreboard th:first-child { position:sticky; left:0; background:var(--surface); text-align:left; max-width:7em; overflow:hidden; text-overflow:ellipsis; }
+.scoreboard td.total { font-weight:800; font-size:1rem; }
+.scoreboard td { color:var(--muted); } .scoreboard td.total { color:var(--ink); }
+.scoreboard td.got { color:var(--exact-ink); background:var(--exact); font-weight:700; }
+.scoreboard tr.mine th { color:var(--accent); }
+details .board-scroll { border:0; }

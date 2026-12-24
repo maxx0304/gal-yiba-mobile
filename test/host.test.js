@@ -26,7 +26,6 @@ describe('房主控制器', () => {
     control.dispatch(guest, { type: 'start' });
     await flush();
     expect(room.phase).toBe('lobby');
-    room.rules.bestOf = 3;
     await control.dispatch(host, { type: 'start' });
     R.expire(room, 2_000_000);
     control.dispatch(guest, { type: 'next' });
@@ -41,7 +40,7 @@ describe('房主控制器', () => {
     control.dispatch(guest, { type: 'guess', id: 'v1' });
     control.dispatch(host, { type: 'guess', id: 'v1' });
     await flush();
-    expect(room.matchWinnerId).toBe(guest);
+    expect(room.round.solvers).toEqual([guest, host]);
   });
   it('時限前送出的答案，查資料超時仍算數', async () => {
     const { room, host, control, advance } = setup({ delays: { v2: 10 } });
@@ -53,7 +52,7 @@ describe('房主控制器', () => {
     await flush();
     expect(room.round.games[host].guesses).toHaveLength(1);
     control.tick();
-    expect(room.phase).toBe('finished');
+    expect(room.phase).toBe('round_result');
   });
   it('抽題失敗回報房主並留在大廳', async () => {
     const { room, host, errors } = setup();

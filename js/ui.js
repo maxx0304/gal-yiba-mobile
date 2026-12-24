@@ -40,6 +40,17 @@ export const TIERS = [
   ['experienced', '小資歷', 750], ['master', '老資歷', 1024],
 ];
 
+// 記分板：每個人一列，總分在前，最近的題目排在左邊
+export function scoreboard(players, history, you) {
+  const rounds = [...history].reverse();
+  const ranked = [...players].sort((a, b) => b.wins - a.wins);
+  return h('div.board-scroll', h('table.scoreboard',
+    h('thead', h('tr', h('th', '玩家'), h('th', '總分'), rounds.map(r => h('th', `第${r.number}題`)))),
+    h('tbody', ranked.map(p => h('tr', { class: p.id === you ? 'mine' : '' },
+      h('th', p.name), h('td.total', String(p.wins)),
+      rounds.map(r => h('td', r.ids.includes(p.id) ? { class: 'got' } : {}, r.ids.includes(p.id) ? '+1' : '0')))))));
+}
+
 // 主要角色立繪橫列
 export const castRow = cast => (cast?.length
   ? h('div.cast', cast.map(c => h('figure', cover(c.image, c.name, 'portrait'), h('figcaption', c.name))))

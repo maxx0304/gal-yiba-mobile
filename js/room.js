@@ -8,14 +8,17 @@ export const CAPACITY = { solo: 1, race: 10 };
 export const CUSTOM_MAX = 60;
 export const CUSTOM_MIN = 3;
 export const TIME_OPTIONS = [180, 300, 600];
-export const BEST_OF = [1, 3, 5];
+export const TARGET_MIN = 1;
+export const TARGET_MAX = 30;
+// 有人猜中之後：continue＝其他人繼續猜（猜中的都得分），end＝這一題直接結束
+export const AFTER_HIT = ['continue', 'end'];
 
 const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode },
-    custom: [], round: null, scores: {}, roundsPlayed: 0, winnerId: null, matchWinnerId: null,
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, afterHit: 'continue', targetScore: 3 },
+    custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
 }
@@ -47,7 +50,11 @@ export function join(room, key, name) {
 function remove(room, id) {
   room.players = room.players.filter(p => p.id !== id);
   delete room.scores[id];
-  if (room.round) delete room.round.games[id];
+  if (room.round) {
+    delete room.round.games[id];
+    room.round.solvers = room.round.solvers.filter(x => x !== id);
+    if (room.winnerId === id) room.winnerId = room.round.solvers[0] ?? null;
+  }
 }
 
 // 主動離開。比賽中只剩一人時，該玩家直接獲勝（棄賽判定）
@@ -61,11 +68,10 @@ export function leave(room, id) {
       if (room.phase === 'active') {
         room.round.games[winner] = { ...room.round.games[winner], status: 'won' };
         room.winnerId = winner;
-        room.scores[winner] += 1;
-        room.roundsPlayed += 1;
+        score(room, [winner]);
       }
       room.phase = 'finished';
-      room.matchWinnerId = winner;
+      room.matchWinnerIds = [winner];
     } else if (room.phase === 'active') settleIfAllDone(room);
   }
 }
@@ -73,7 +79,8 @@ export function leave(room, id) {
 export function setRules(room, patch) {
   if (room.phase !== 'lobby') return;
   if (TIME_OPTIONS.includes(patch.roundTimeSeconds)) room.rules.roundTimeSeconds = patch.roundTimeSeconds;
-  if (BEST_OF.includes(patch.bestOf)) room.rules.bestOf = patch.bestOf;
+  if (Number.isInteger(patch.targetScore) && patch.targetScore >= TARGET_MIN && patch.targetScore <= TARGET_MAX) room.rules.targetScore = patch.targetScore;
+  if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
 }
 
 // 出題範圍：房內每個人都能改
@@ -113,9 +120,7 @@ export function startMatch(room, answer, now = Date.now()) {
   const problem = startProblem(room);
   if (problem) throw new Error(problem);
   for (const p of [...room.players]) if (!p.online && p.id !== hostId(room)) remove(room, p.id);
-  for (const id of Object.keys(room.scores)) room.scores[id] = 0;
-  room.roundsPlayed = 0;
-  room.matchWinnerId = null;
+  resetScores(room);
   startRound(room, answer, now);
 }
 
@@ -124,27 +129,40 @@ export function startRound(room, answer, now = Date.now()) {
   const base = createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
   const games = {};
   for (const p of room.players) if (p.online) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [] };
-  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, deadline: now + room.rules.roundTimeSeconds * 1000 };
+  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], deadline: now + room.rules.roundTimeSeconds * 1000 };
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
-  room.solved = false; // 有人真的猜中（棄賽獲勝不算）
 }
 
-// 題數打完或有人過半就結束，否則等房主按下一題
-function settle(room) {
-  const winner = room.winnerId;
+function resetScores(room) {
+  room.scores = Object.fromEntries(room.players.map(p => [p.id, 0]));
+  room.history = [];
+  room.roundsPlayed = 0;
+  room.matchWinnerIds = [];
+}
+
+// 記一題：猜中的人各加 1 分
+function score(room, ids) {
   room.roundsPlayed += 1;
-  if (winner) room.scores[winner] = (room.scores[winner] ?? 0) + 1;
-  const { mode, bestOf } = room.rules;
-  const clinched = winner && room.scores[winner] >= Math.ceil(bestOf / 2);
-  if (mode !== 'solo' && !clinched && room.roundsPlayed < bestOf) {
+  for (const id of ids) room.scores[id] = (room.scores[id] ?? 0) + 1;
+  room.history.push({ number: room.round.number, ids: [...ids] });
+}
+
+// 有人到目標分數就結束（同一題多人到達時，分數高者勝，同分並列），否則等房主按下一題
+function settle(room) {
+  score(room, room.round.solvers);
+  if (room.rules.mode === 'solo') {
+    room.phase = 'finished';
+    return;
+  }
+  const top = Math.max(0, ...Object.values(room.scores));
+  if (top < room.rules.targetScore) {
     room.phase = 'round_result';
     return;
   }
   room.phase = 'finished';
-  const [first, second] = Object.entries(room.scores).sort((a, b) => b[1] - a[1]);
-  room.matchWinnerId = mode !== 'solo' && first && first[1] > (second?.[1] ?? 0) ? first[0] : null;
+  room.matchWinnerIds = Object.keys(room.scores).filter(id => room.scores[id] === top);
 }
 
 function settleIfAllDone(room) {
@@ -167,13 +185,16 @@ export function guess(room, id, visualNovel, now = Date.now()) {
   record.cover = visualNovel.cover ?? null;
   record.cast = visualNovel.cast ?? [];
   if (outcome.game.status === 'won') {
-    room.winnerId = id;
-    room.solved = true;
-    for (const [other, g] of Object.entries(room.round.games)) {
-      if (other !== id && g.status === 'active') room.round.games[other] = { ...g, status: 'lost' };
+    room.round.solvers.push(id);
+    room.winnerId = room.round.solvers[0];
+    if (room.rules.afterHit === 'end' || room.rules.mode === 'solo') {
+      for (const [other, g] of Object.entries(room.round.games)) {
+        if (other !== id && g.status === 'active') room.round.games[other] = { ...g, status: 'lost' };
+      }
+      return settle(room);
     }
-    settle(room);
-  } else settleIfAllDone(room);
+  }
+  settleIfAllDone(room);
 }
 
 export function expire(room, now = Date.now()) {
@@ -185,10 +206,11 @@ export function expire(room, now = Date.now()) {
   return true;
 }
 
+// 回大廳；記分板留著給大家看，下一場開始才歸零
 export function toLobby(room) {
-  Object.assign(room, { phase: 'lobby', round: null, winnerId: null, matchWinnerId: null, roundsPlayed: 0 });
+  Object.assign(room, { phase: 'lobby', round: null, winnerId: null });
   room.players = room.players.filter(p => p.online);
-  room.scores = Object.fromEntries(room.players.map(p => [p.id, 0]));
+  room.scores = Object.fromEntries(room.players.map(p => [p.id, room.scores[p.id] ?? 0]));
 }
 
 const ANSWER_FIELDS = ['id', 'title', 'displayTitle', 'originalTitle', 'cover', 'coverLarge', 'summary', 'summaryLang', 'cast',
@@ -216,7 +238,9 @@ export function viewFor(room, id, now = Date.now()) {
       answer: reveal ? Object.fromEntries(ANSWER_FIELDS.map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,
-    winnerId: room.winnerId, matchWinnerId: room.matchWinnerId, solved: !!room.solved,
+    winnerId: room.winnerId, matchWinnerIds: room.matchWinnerIds, history: room.history,
+    // 依先後猜中的人（只有名字公開，答案要到這一題結束才給）
+    solvers: room.round?.solvers ?? [],
     problem: room.phase === 'lobby' ? startProblem(room) : null,
   };
 }

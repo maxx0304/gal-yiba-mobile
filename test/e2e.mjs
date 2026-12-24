@@ -95,8 +95,10 @@ try {
   await addWorks(a);
   await host.getByRole('button', { name: /指定 3 部/ }).waitFor();
   check(true, '玩家指定的作品同步到房主');
-  await tap(host, '3 題');
-  await host.locator('.seg button.on', { hasText: '3 題' }).waitFor();
+  await host.getByRole('button', { name: '加 1 分' }).click();
+  await host.locator('.stepper output', { hasText: '4 分' }).waitFor();
+  await host.getByRole('button', { name: '減 1 分' }).click();
+  await host.locator('.stepper output', { hasText: '3 分' }).waitFor();
   await noOverflow(host, '房間畫面');
   await tap(host, '開始');
   await Promise.all([host, a, b].map(p => p.locator('#timer').waitFor()));
@@ -150,34 +152,76 @@ try {
   await done(host);
   check(true, '房主重新整理後房間仍在、玩家自動接回');
 
+  // ── 預設「繼續猜」：上方小通知，不透露答案 ──
   await a.getByRole('button', { name: '猜一部作品' }).click();
   await a.locator('.sheet .countdown').waitFor();
   await guess(b, NAMES[answer], answer);
-  await a.locator('.scrim').waitFor({ state: 'detached' });
-  check(true, '別人猜中時，開著的搜尋會自動關掉');
-  await Promise.all([host, a, b].map(p => p.locator('.announce').waitFor()));
-  check((await host.locator('.announce h2').textContent()) === '阿豪猜出正確答案' && (await b.locator('.announce h2').textContent()) === '你猜出正確答案', '有人猜中時，每支手機跳出公告');
-  await host.waitForTimeout(1500);
-  await shot(host, '07c-announce');
-  for (const p of [host, a, b]) await p.locator('.announce button').click();
-  await see(b, '你猜中了！');
-  await see(host, '阿豪 搶先猜中');
-  check(await host.locator('ul.scores').isHidden(), '記分板預設收合');
+  await Promise.all([host, a].map(p => p.locator('.notice', { hasText: '阿豪 猜出正確答案' }).waitFor()));
+  await shot(host, '07c-notice');
+  check(await host.locator('.announce').count() === 0 && await host.locator('.answer').count() === 0, '繼續猜：只跳小通知，不公布答案');
+  check(await a.locator('.sheet .countdown').count() === 1, '別人正在搜尋時不被打斷');
+  await see(b, '你猜中了！等其他人猜完');
+  await done(a);
+  await guess(a, NAMES[answer], answer);
+  await guess(host, NAMES[answer], answer);
+  await see(host, '3 人猜中');
+  await see(host, '這題猜中（依先後）：阿豪、小美、你');
+  check(true, '全部猜完才公布，列出先後');
+  check(await host.locator('.scoreboard').isHidden(), '記分板預設收合');
   await host.getByText('記分板').click();
+  await host.locator('.scoreboard th', { hasText: '第1題' }).waitFor();
   await host.getByText('答案的資料').click();
   await host.locator('.cast img').first().waitFor();
   check(true, '公布答案時顯示主要角色立繪');
   await host.waitForTimeout(2500);
   await shot(host, '08-answer');
   await shot(b, '09-result');
+  // 再打兩題，三人都到 3 分
+  for (const n of [2, 3]) {
+    await tap(host, '下一題');
+    await b.locator('#timer').waitFor();
+    answer = await answerOf(host);
+    await guess(b, NAMES[answer], answer);
+    await guess(a, NAMES[answer], answer);
+    await guess(host, NAMES[answer], answer);
+    if (n === 2) await host.getByRole('button', { name: '下一題' }).waitFor();
+  }
+  await see(b, '並列冠軍');
+  check(true, '到目標分數才結束，同分並列');
+  await b.getByText('記分板').click();
+  check(await b.locator('.scoreboard thead th').count() === 5 && await b.locator('.scoreboard td.got').count() === 9, '記分板列出每一題得分與總分');
+  await shot(b, '10-final', true);
+  await tap(host, '再玩一場');
+  await a.getByText('等房主按開始').waitFor();
+  await a.getByText('上一場記分板').waitFor();
+  check(true, '回大廳還看得到上一場記分板');
+
+  // ── 改成「直接結束」：彈窗公告 ──
+  await tap(host, '直接結束');
+  await host.getByRole('button', { name: '減 1 分' }).click();
+  await host.locator('.stepper output', { hasText: '2 分' }).waitFor();
+  await host.locator('.seg button.on', { hasText: '直接結束' }).waitFor();
+  await shot(host, '02b-lobby-rules', true);
+  await tap(host, '開始');
+  await Promise.all([host, a, b].map(p => p.locator('#timer').waitFor()));
+  answer = await answerOf(host);
+  await a.getByRole('button', { name: '猜一部作品' }).click();
+  await a.locator('.sheet .countdown').waitFor();
+  await guess(b, NAMES[answer], answer);
+  await Promise.all([host, a, b].map(p => p.locator('.announce').waitFor()));
+  check(await a.locator('.sheet').count() === 0, '直接結束：開著的搜尋自動關掉');
+  check((await host.locator('.announce h2').textContent()) === '阿豪猜出正確答案', '直接結束：每支手機跳出公告');
+  await host.waitForTimeout(1500);
+  await shot(host, '07d-announce');
+  for (const p of [host, a, b]) await p.locator('.announce button').click();
+  await see(host, '阿豪 搶先猜中');
   await tap(host, '下一題');
   await b.locator('#timer').waitFor();
-  check(true, '房主按下一題');
   answer = await answerOf(host);
   await guess(b, NAMES[answer], answer);
   for (const p of [host, a, b]) await p.locator('.announce button').click();
   await see(b, '你是冠軍！');
-  await shot(b, '10-champion');
+  check(true, '直接結束：先到 2 分就是冠軍');
   await tap(host, '再玩一場');
   await a.getByText('等房主按開始').waitFor();
   check(true, '房主可以再玩一場');
@@ -205,9 +249,8 @@ try {
   await shot(big, '15-standings-10');
   await done(big);
   await guess(crowd[8], NAMES[ans10], ans10);
-  await Promise.all([big, ...crowd].map(p => p.locator('.answer').waitFor()));
-  await Promise.all([big, ...crowd].map(p => p.locator('.announce').waitFor()));
-  check(true, '10 支手機同房：一起開始、一起看到答案與公告');
+  await Promise.all([big, ...crowd].map(p => p.locator('.notice', { hasText: '猜出正確答案' }).waitFor()));
+  check(true, '10 支手機同房：一起開始、一起收到通知');
   for (const p of [big, ...crowd]) await p.context().close();
 
   const solo = await phone('練習');
