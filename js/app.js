@@ -77,6 +77,7 @@ function howTo() {
 function home(error) {
   closeSheets();
   closeAnnounce();
+  closeNotice();
   stage = '';
   view = ctx = null;
   drawnKey = '';
@@ -451,15 +452,17 @@ function result(v) {
 }
 
 // 繼續猜的玩法：上方跳小通知，不蓋住畫面、不透露答案
-let knownSolvers = 0;
+let knownSolvers = 0, noticeTimer;
+const closeNotice = () => document.querySelector('.notice')?.remove();
 function notice(ids) {
-  let stack = document.querySelector('.notices');
-  if (!stack) document.body.append(stack = h('div.notices', { role: 'status' }));
-  for (const id of ids) {
-    const item = h('div.notice', h('b', id === view.you ? '你' : nameOf(id)), ' 猜出正確答案');
-    stack.append(item);
-    setTimeout(() => item.remove(), 4000);
-  }
+  let box = document.querySelector('.notice');
+  if (!box) document.body.append(box = h('div.notice', { role: 'status' }));
+  // 短時間內好幾人猜中就併成一條，不疊滿畫面
+  const names = [...(box.dataset.names ? box.dataset.names.split('、') : []), ...ids.map(id => (id === view.you ? '你' : nameOf(id)))];
+  box.dataset.names = names.join('、');
+  box.replaceChildren(h('b', box.dataset.names), ' 猜出正確答案');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(closeNotice, 3500);
   navigator.vibrate?.(100);
 }
 // 直接結束的玩法：每支手機跳出公告；換題或離開就收掉
@@ -486,6 +489,7 @@ function redraw() {
   const fresh = watching ? view.solvers.slice(knownSolvers) : [];
   knownSolvers = view.solvers?.length ?? 0;
   if (stage && now !== stage) { closeSheets(); closeAnnounce(); }
+  if (view.phase === 'lobby') closeNotice();
   stage = now;
   if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
