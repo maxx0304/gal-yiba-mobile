@@ -47,6 +47,12 @@ describe('同系列', () => {
     expect(guessOf('c3', [vn('v2')], { v2: ['v1'] })).toMatchObject({ titleStatus: 'partial', sameWork: false, related: ['v2'] });
     expect(guessOf('c4', [vn('v3')], { v3: ['v2'] })).toMatchObject({ titleStatus: 'partial', related: ['v3'] });
   });
+  it('Bangumi 上共同出場（動畫合作）也算，並列進標籤', () => {
+    const who = (id, work) => toCharacter(raw(id, { vns: [vn(work)] }), [], {}, null, [{ id: 9, title: '鍵等' }]);
+    const g = characterGuess(who('c6', 'v7'), who('c7', 'v8'), 1, CHAR_KEYS);
+    expect(g).toMatchObject({ titleStatus: 'partial', related: ['鍵等'] });
+    expect(g.comparison.find(r => r.key === 'traits').overlap).toContain('《鍵等》');
+  });
   it('不相干的作品不算', () => expect(guessOf('c5', [vn('v7')], { v7: ['v8'] })).toMatchObject({ titleStatus: 'miss', related: [] }));
 });
 

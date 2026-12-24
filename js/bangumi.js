@@ -83,3 +83,24 @@ export async function bangumiCharacterNames(keyword) {
     return [];
   }
 }
+
+// 角色在 Bangumi 的出場動畫與遊戲。VNDB 只收視覺小說，《鍵等》這類動畫合作要靠這邊。
+// 同名角色很多，出場作品要跟 VNDB 的作品名對得上才算同一人；查不到回空清單
+export async function bangumiAppearances(name, workTitles) {
+  const want = normalize(name);
+  const known = workTitles.map(normalize).filter(t => t.length >= 2);
+  try {
+    const res = await bgm.fetch('https://api.bgm.tv/v0/search/characters?limit=5', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keyword: name }), signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    for (const c of ((await res.json()).data || []).filter(x => normalize(decode(x.name)) === want).slice(0, 2)) {
+      const list = await bgm.fetch(`https://api.bgm.tv/v0/characters/${c.id}/subjects`, { signal: AbortSignal.timeout(8000) });
+      if (!list.ok) continue;
+      const subjects = (await list.json()).filter(x => x.type === 2 || x.type === 4);
+      const same = x => [x.name, x.name_cn].map(n => normalize(decode(n))).some(n => n.length >= 2 && known.some(k => n.startsWith(k) || k.startsWith(n)));
+      if (subjects.some(same)) return subjects.map(x => ({ id: x.id, title: decode(x.name_cn || x.name) }));
+    }
+  } catch { /* 查不到就只用 VNDB 的作品 */ }
+  return [];
+}

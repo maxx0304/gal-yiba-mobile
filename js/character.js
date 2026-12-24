@@ -4,7 +4,7 @@ import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
 import { workTags } from './styles.js';
-import { bangumiInfo } from './bangumi.js';
+import { bangumiInfo, bangumiAppearances } from './bangumi.js';
 
 // 特徵中譯：自己的小表優先（用詞順口），其餘用詞庫；兩邊都沒有的不顯示
 const traitWord = name => TRAIT_WORDS[name] ?? (TRAIT_ZH[name] && toTraditional(TRAIT_ZH[name]));
@@ -49,7 +49,7 @@ function openWorks(c) {
 const relatedIds = list => (list ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id);
 
 // relations: { 作品編號: 同系列的作品編號 }
-export function toCharacter(c, va = [], relations = {}, genre = null) {
+export function toCharacter(c, va = [], relations = {}, genre = null, appears = []) {
   const works = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0));
   const traits = (c.traits ?? []).filter(t => t.spoiler === 0 && !t.sexual && !t.lie);
   const group = (name, words) => unique(traits.filter(t => t.group_name === name).map(t => words[t.name]));
@@ -81,6 +81,7 @@ export function toCharacter(c, va = [], relations = {}, genre = null) {
     developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
     // 代表作的性質（劇情作、奇幻…），跟猜作品的標籤同一套
     genre: genre?.length ? genre : null,
+    appears: appears.map(a => ({ id: a.id, title: toTraditional(a.title) })),
     voice: va.map(x => x.original || x.name),
     // 聲優、年齡、身高也算標籤；沒有資料就不出現
     traits: orNull(unique([...va.map(x => x.original || x.name), c.age && `${c.age} 歲`, c.height && `${c.height} cm`, ...tags])),
@@ -131,7 +132,9 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
     relations = Object.fromEntries(r.results.map(v => [v.id, relatedIds(v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
   }
-  return toCharacter(c, va, relations, genre);
+  const titles = openWorks(c).flatMap(v => [v.title, v.alttitle, ...(v.titles ?? []).map(t => t.title)]).filter(Boolean);
+  const appears = await bangumiAppearances((c.original || c.name).replace(/\s+/g, ''), titles);
+  return toCharacter(c, va, relations, genre, appears);
 });
 
 // 「搜作品」點一部作品後列出它的角色
@@ -188,13 +191,22 @@ export function characterGuess(guess, answer, number, keys) {
   const works = same ? [] : guess.workList ?? [];
   const sameWork = works.filter(w => inAnswer.has(w.id));
   const sameSeries = works.filter(w => !inAnswer.has(w.id) && [w.id, ...(w.series ?? [])].some(id => series.has(id)));
-  const related = unique([...sameWork, ...sameSeries].map(w => w.title));
+  // 兩人在 Bangumi 上共同出場的動畫、遊戲（例如《鍵等》）
+  const theirs = new Set((answer.appears ?? []).map(a => a.id));
+  const cross = same ? [] : (guess.appears ?? []).filter(a => theirs.has(a.id)).map(a => a.title);
+  const related = unique([...sameWork, ...sameSeries].map(w => w.title).concat(cross));
   const shared = !same && (related.length > 0 || guess.workIds.some(id => inAnswer.has(id)));
+  // 共同出場的作品也列進標籤，當成命中
+  const names = cross.length ? unique([...sameWork.map(w => w.title), ...cross]).map(t => `《${t}》`) : [];
+  const comparison = compareCharacter(guess, answer, keys).map(r => (r.key !== 'traits' || !names.length ? r : {
+    ...r, status: r.status === 'exact' ? 'exact' : 'partial',
+    overlap: [...names, ...(r.overlap ?? [])], guessValue: [...names, ...(r.guessValue ?? [])],
+  }));
   return {
     guessNumber: number, visualNovelId: guess.id, title: guess.title, displayTitle: guess.displayTitle,
     titleStatus: same ? 'exact' : shared ? 'partial' : 'miss',
-    related, sameWork: sameWork.length > 0,
-    comparison: compareCharacter(guess, answer, keys),
+    related, sameWork: sameWork.length > 0 || cross.length > 0,
+    comparison,
     cover: guess.cover, cast: [], kind: 'char', work: guess.works[0] ?? '',
   };
 }
