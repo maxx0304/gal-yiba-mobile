@@ -76,3 +76,10 @@ Club branding (not covered by the MIT License):
   assets/club-logo.jpg is the logo of the GALGAME 同好會 and belongs to the club.
   Social icon paths in js/club.js are from Simple Icons (CC0 1.0).
   The X, Threads and Facebook names and marks belong to their owners.
+
+Chinese trait names (js/trait-zh.js):
+  Extracted from VNDBTranslatorLib by aotmd, MIT License
+    https://greasyfork.org/scripts/445990
+  Filtered to VNDB character traits; sexual and body-related entries removed.
+  Licence text: vendor/vndbtranslatorlib.LICENSE
+

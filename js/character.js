@@ -1,6 +1,11 @@
 // 猜角色：角色資料（VNDB）與比較。玩法參考 kennylimz/anime-character-guessr，欄位換成視覺小說的。
 import { post, cached, safeImage, chineseTitle } from './vndb.js';
 import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
+import TRAIT_ZH from './trait-zh.js';
+import { toTraditional } from './zh.js';
+
+// 特徵中譯：自己的小表優先（用詞順口），其餘用詞庫；兩邊都沒有的不顯示
+const traitWord = name => TRAIT_WORDS[name] ?? (TRAIT_ZH[name] && toTraditional(TRAIT_ZH[name]));
 
 export const CHAR_KEYS = [
   'sex', 'role', 'hair', 'eyes', 'age', 'height', 'appearances', 'debutYear', 'latestYear',
@@ -38,7 +43,7 @@ export function toCharacter(c, va = []) {
   const group = (name, words) => unique(traits.filter(t => t.group_name === name).map(t => words[t.name]));
   const hair = group('Hair', HAIR_COLORS);
   const eyes = group('Eyes', EYE_WORDS);
-  const tags = unique(traits.filter(t => t.group_name !== 'Eyes' && !(t.group_name === 'Hair' && HAIR_COLORS[t.name])).map(t => TRAIT_WORDS[t.name]));
+  const tags = unique(traits.filter(t => t.group_name !== 'Eyes' && !(t.group_name === 'Hair' && HAIR_COLORS[t.name])).map(t => traitWord(t.name)));
   const years = works.map(v => Number(v.released?.slice(0, 4))).filter(y => y > 1970 && y < 2100);
   const ratings = works.map(v => v.rating).filter(r => r != null);
   const role = ROLES.find(r => works.some(v => v.role === r));
