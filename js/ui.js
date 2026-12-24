@@ -23,8 +23,23 @@ export const button = (content, onclick, props = {}) => h('button', { type: 'but
 export const fill = (region, ...kids) => region.replaceChildren(...kids.flat(Infinity).filter(Boolean));
 
 export const cover = (src, title, className = '') => (src
-  ? h('img.cover', { src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', class: className })
+  ? h('img.cover', { src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', class: className, 'data-title': String(title ?? '') })
   : h('span.cover.noimg', { class: className }, String(title ?? '').slice(0, 4)));
+
+// 圖沒載出來（網路不穩、撞到流量上限）自動重抓，間隔拉長到一分鐘好撐過限流；都不行才換成文字
+export const RETRY_MS = [1000, 3000, 8000, 20_000, 60_000];
+globalThis.document?.addEventListener('error', ({ target: img }) => {
+  if (img.tagName !== 'IMG' || !img.src.startsWith('https://t.vndb.org/')) return;
+  const tried = Number(img.dataset.retry ?? 0), src = img.src;
+  if (tried < RETRY_MS.length) {
+    img.dataset.retry = tried + 1;
+    setTimeout(() => { img.removeAttribute('src'); img.src = src; }, RETRY_MS[tried]);
+  } else if (img.classList.contains('cover')) {
+    const text = h('span.cover.noimg', String(img.dataset.title ?? '').slice(0, 4));
+    text.className = `${img.className} noimg`;
+    img.replaceWith(text);
+  }
+}, true);
 
 // 沒標記的劇透通常寫在後段，先只露開頭
 export function excerpt(text, max = 90) {
