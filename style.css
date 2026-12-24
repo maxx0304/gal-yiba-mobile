@@ -63,8 +63,8 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 
 /* 首頁 */
 .hero { text-align:center; padding:8px 0 6px; }
-.mascot { height:142px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; margin-top:8px; }
-.mascot img { height:122px; max-width:60%; object-fit:contain; }
+.mascot { height:190px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; }
+.mascot img { height:170px; width:auto; max-width:150px; object-fit:contain; }
 .mascot figcaption { font-size:.7rem; color:var(--muted); line-height:1.3; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .home main { position:relative; }
 .foot { margin-top:auto; display:flex; flex-direction:column; align-items:center; }
@@ -378,3 +378,14 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 @keyframes fade { from { opacity:0; } }
 @keyframes rise { from { transform:translateY(32px); opacity:.6; } }
 @media (prefers-reduced-motion:reduce) { .scrim, .sheet, .drop:not([hidden]) { animation:none; } }
+/* 大廳的指定作品書架 */
+.picks-box { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+.shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:8px; }
+.shelf li { position:relative; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; min-width:0; }
+.shelf .cover { width:64px; height:88px; }
+.shelf b { font-size:.75rem; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.shelf small { font-size:.68rem; color:var(--muted); }
+.shelf button { position:absolute; top:-4px; right:4px; width:28px; min-height:28px; height:28px; padding:0; border-radius:50%; font-size:.75rem; }
+/* 首頁範例標籤縮小，寬度和上面的角色圖差不多 */
+.home .sample { gap:4px; margin:0 auto; max-width:230px; min-height:22px; font-size:.68rem; }
+.home .sample span { padding:2px 7px; }

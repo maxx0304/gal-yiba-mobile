@@ -99,6 +99,9 @@ try {
   await addWorks(a);
   await host.getByRole('button', { name: /指定 3 部/ }).waitFor();
   check(true, '玩家指定的作品同步到房主');
+  await b.locator('.shelf li').nth(2).waitFor();
+  check(await b.locator('.shelf li', { hasText: '小美 加的' }).count() === 3 && await b.locator('.shelf button').count() === 0, '其他玩家看得到是誰加了哪些作品，不能刪別人的');
+  await shot(b, '02c-shelf', true);
   const setTarget = async (label, value) => {
     await host.getByRole('button', { name: label }).click();
     await host.locator('.stepper output', { hasText: `${value} 分` }).waitFor();

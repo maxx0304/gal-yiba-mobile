@@ -396,6 +396,20 @@ const topbar = title => h('nav.topbar',
 
 const DIFFICULTY = [['novice', '萌新', '前100'], ['standard', '小資歷', '前250'], ['veteran', '老資歷', '前500'], ['master', '婆羅門', '前1024']];
 
+// 大家指定的作品直接列在大廳：每個人都能加、都看得到是誰加的
+function picks(v) {
+  return h('div.picks-box',
+    v.custom.length ? [
+      h('p.hint', `答案只從這 ${v.custom.length} 部裡出${v.custom.length < R.CUSTOM_MIN ? `（還要再加 ${R.CUSTOM_MIN - v.custom.length} 部才能開始）` : ''}`),
+      h('ul.shelf', v.custom.map(x => h('li',
+        cover(x.image, x.title),
+        h('b', x.title),
+        ctx.local ? null : h('small', `${x.byName} 加的`),
+        ctx.host || x.mine ? button('✕', () => ctx.send({ type: 'poolRemove', id: x.id }), { 'aria-label': `移除 ${x.title}` }) : null))),
+    ] : null,
+    button(ctx.local ? '＋ 指定要考的作品' : '＋ 大家都能加想考的作品', addWorks, { class: 'wide' }));
+}
+
 function lobby(v) {
   const { rules } = v;
   const p = rules.pool;
@@ -421,6 +435,7 @@ function lobby(v) {
     ctx.host ? choices([['work', '猜作品'], ['char', '猜角色']], rules.subject ?? 'work', subject => ctx.send({ type: 'setRules', patch: { subject } }))
       : h('p.lead', rules.subject === 'char' ? '這一場：猜角色' : '這一場：猜作品'),
     v.custom.length || companies.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
+    picks(v),
     button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
 
   const set = patch => ctx.send({ type: 'setRules', patch });
