@@ -77,7 +77,7 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 .social a:active { color:var(--accent); }
 .social svg { width:17px; height:17px; fill:currentColor; }
 .hero p { color:var(--muted); }
-.sample { display:flex; justify-content:center; gap:8px; margin-top:14px; font-size:.82rem; font-weight:700; }
+.sample { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:14px; min-height:31px; font-size:.82rem; font-weight:700; }
 .sample span { padding:5px 12px; border-radius:var(--radius-input); }
 .or { text-align:center; color:var(--muted); font-size:.82rem; }
 .join { display:flex; gap:8px; }

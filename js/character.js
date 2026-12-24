@@ -70,6 +70,7 @@ export function toCharacter(c, va = []) {
     topRating: ratings.length ? Math.max(...ratings) / 10 : null,
     // 開發商只列代表作（最多人評分的那部）的，不把移植版、外傳的公司全列出來
     developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
+    voice: va.map(x => x.original || x.name),
     // 聲優、年齡、身高也算標籤；沒有資料就不出現
     traits: orNull(unique([...va.map(x => x.original || x.name), c.age && `${c.age} 歲`, c.height && `${c.height} cm`, ...tags])),
   };
