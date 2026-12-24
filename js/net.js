@@ -29,8 +29,12 @@ export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
   };
 }
 
+// 網路擋住手機互連時，PeerJS 不會回任何錯誤，只會一直停在「連線中」
+const SLOW_MS = 15_000;
+const SLOW_TEXT = '一直連不上房主。請確認房主的畫面開著，雙方改連同一個 Wi-Fi 或手機熱點；如果是在 LINE 等 App 裡開的，改用 Safari 或 Chrome。仍在重試…';
+
 export function joinPeer(code, pid, name, { onMessage, onStatus }) {
-  let peer, conn, timer, lastPong = 0, stopped = false;
+  let peer, conn, timer, slow, lastPong = 0, stopped = false;
   const send = msg => {
     if (!conn?.open) return false;
     conn.send({ ...msg, pid });
@@ -43,13 +47,18 @@ export function joinPeer(code, pid, name, { onMessage, onStatus }) {
     timer = setTimeout(connect, 2000);
   };
   function connect() {
-    peer?.destroy();
+    clearTimeout(timer);
+    clearTimeout(slow);
+    const old = peer;
+    peer = conn = null;   // 舊連線關閉時的事件不要再觸發重連
+    old?.destroy();
     const mine = peer = makePeer();
     const current = () => mine === peer && !stopped;
+    slow = setTimeout(() => { if (current() && !conn?.open) { onStatus(SLOW_TEXT); connect(); } }, SLOW_MS);
     mine.on('open', () => {
       if (!current()) return;
       conn = mine.connect(PREFIX + code, { reliable: true });
-      conn.on('open', () => { if (current()) { lastPong = Date.now(); onStatus(''); send({ type: 'join', name }); } });
+      conn.on('open', () => { if (current()) { clearTimeout(slow); lastPong = Date.now(); onStatus(''); send({ type: 'join', name }); } });
       conn.on('data', m => { if (!current()) return; lastPong = Date.now(); if (m.type !== 'pong') onMessage(m); });
       conn.on('close', () => { if (current()) retry(); });
     });
@@ -57,6 +66,7 @@ export function joinPeer(code, pid, name, { onMessage, onStatus }) {
       if (!current()) return;
       if (e.type === 'peer-unavailable') onStatus('找不到房間，請確認房間碼，房主的畫面要保持開著');
       clearTimeout(timer);
+      clearTimeout(slow);
       timer = setTimeout(connect, 3000);
     });
   }
@@ -65,5 +75,5 @@ export function joinPeer(code, pid, name, { onMessage, onStatus }) {
     if (conn?.open && Date.now() - lastPong > 12000) { conn.close(); retry(); } else send({ type: 'ping' });
   }, 4000);
   connect();
-  return { send, destroy: () => { stopped = true; clearInterval(beat); clearTimeout(timer); peer?.destroy(); } };
+  return { send, destroy: () => { stopped = true; clearInterval(beat); clearTimeout(timer); clearTimeout(slow); peer?.destroy(); } };
 }
