@@ -35,7 +35,7 @@ function finder(opts) {
 
   async function loadMore() {
     const box = opts.box;
-    if (busy || !more || box.scrollHeight - box.scrollTop - box.clientHeight > 400 || !box.clientHeight) return;
+    if (busy || !more || box.scrollHeight - box.scrollTop - box.clientHeight > 160 || !box.clientHeight) return;
     busy = true;
     const mine = seq;
     tail.textContent = '載入中…';
@@ -70,8 +70,9 @@ function finder(opts) {
     if (!query) { status.textContent = ''; draw(); return; }
     status.textContent = '搜尋中…';
     draw();
+    let data;
     try {
-      const data = await source(1);
+      data = await source(1);
       if (mine !== seq) return; // 較舊的結果丟掉
       results = data.items;
       more = data.more;
@@ -84,12 +85,23 @@ function finder(opts) {
     opts.box.scrollTop = 0;
     draw();
     loadMore();
+    // 公司旗下作品晚一點接上；還在打字就不查
+    if (!data?.extra) return;
+    timer = setTimeout(async () => {
+      const works = await data.extra();
+      if (mine !== seq) return;
+      const seen = new Set(results.map(keyOf));
+      const added = works.filter(x => !seen.has(keyOf(x)));
+      results = [...results, ...added];
+      list.append(...added.map(make));
+      opts.changed?.();
+    }, 250);
   }
 
   return {
     nodes: [status, list, tail],
     load, stop, draw, loadMore,
-    later: () => { stop(); timer = setTimeout(load, 350); },
+    later: () => { stop(); timer = setTimeout(load, 200); },
   };
 }
 

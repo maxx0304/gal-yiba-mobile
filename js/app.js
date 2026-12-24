@@ -2,7 +2,7 @@
 import * as R from './room.js';
 import { createController } from './host.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { pickAnswerId, fetchVisualNovel, searchDevelopers } from './vndb.js';
+import { pickAnswerId, fetchVisualNovel, searchDevelopers, loadIndex } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
 import { clubBadge } from './club.js';
@@ -411,6 +411,8 @@ function picks(v) {
 }
 
 function lobby(v) {
+  // 趁等人的時候先把熱門作品清單抓好，開局後第一次搜尋就不用等
+  loadIndex().catch(() => {});
   const { rules } = v;
   const p = rules.pool;
   const alert = ctx.error ? h('p.alert', ctx.error) : null;

@@ -23,7 +23,7 @@ export const button = (content, onclick, props = {}) => h('button', { type: 'but
 export const fill = (region, ...kids) => region.replaceChildren(...kids.flat(Infinity).filter(Boolean));
 
 export const cover = (src, title, className = '') => (src
-  ? h('img.cover', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', class: className })
+  ? h('img.cover', { src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', class: className })
   : h('span.cover.noimg', { class: className }, String(title ?? '').slice(0, 4)));
 
 // 沒標記的劇透通常寫在後段，先只露開頭

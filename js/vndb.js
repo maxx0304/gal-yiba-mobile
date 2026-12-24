@@ -63,7 +63,7 @@ export function listItem(vn, match) {
 
 // 熱門前 500 部抓一次存在手機裡，之後搜尋直接在本機比對。
 // 聚會時同一個 Wi-Fi 共用 VNDB 的次數上限（5 分鐘 200 次），不能每打一個字就查一次。
-const INDEX_KEY = 'vn-index', INDEX_MS = 7 * 86400_000, INDEX_PAGES = 5, PAGE_SIZE = 30;
+const INDEX_KEY = 'vn-index', INDEX_MS = 7 * 86400_000, INDEX_PAGES = 5, PAGE_SIZE = 12;
 const INDEX_FIELDS = `${LIST_FIELDS},aliases`;
 export const searchKey = s => toSimplified(String(s ?? '')).normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');
 
@@ -79,7 +79,16 @@ const indexPage = page => post('vn', {
   filters: ['and', ['olang', '=', 'ja'], ['tag', '!=', OTOME]],
   fields: INDEX_FIELDS, sort: 'votecount', reverse: true, results: 100, page,
 });
-// 第一頁回來就能用，其餘在背景補齊
+// 第一頁回來就能用。其餘要真的搜尋了才補齊（fillIndex），
+// 免得十支手機一進房就各抓五頁，撞到同一個 IP 的次數上限
+let filling = null;
+function fillIndex() {
+  if (index.length >= INDEX_PAGES * 100) return;
+  filling ??= (async () => {
+    for (let page = 2; page <= INDEX_PAGES; page++) index.push(...(await indexPage(page)).results.map(indexEntry));
+    try { globalThis.localStorage.setItem(INDEX_KEY, JSON.stringify({ at: Date.now(), list: index })); } catch { /* 空間不足 */ }
+  })().catch(() => {});
+}
 export function loadIndex() {
   loading ??= (async () => {
     try {
@@ -87,14 +96,10 @@ export function loadIndex() {
       if (Date.now() - saved.at < INDEX_MS) { index.push(...saved.list); return; }
     } catch { /* 沒存過或讀不到 */ }
     index.push(...(await indexPage(1)).results.map(indexEntry));
-    (async () => {
-      for (let page = 2; page <= INDEX_PAGES; page++) index.push(...(await indexPage(page)).results.map(indexEntry));
-      try { globalThis.localStorage.setItem(INDEX_KEY, JSON.stringify({ at: Date.now(), list: index })); } catch { /* 空間不足 */ }
-    })().catch(() => {});
   })().catch(e => { loading = null; throw e; });
   return loading;
 }
-export function resetIndex() { index.length = 0; loading = null; }
+export function resetIndex() { index.length = 0; loading = null; filling = null; }
 
 export function searchIndex(list, query) {
   const q = searchKey(query);
@@ -144,20 +149,31 @@ async function companyWorks(query, titleHits) {
   return r.results.map(v => listItem(v));
 }
 
-const allMatches = query => cached(`s:${query}`, async () => {
-  await loadIndex().catch(() => {});
+// 本機找得到就馬上回；公司旗下作品另外給一個 extra()，查到再接在後面
+// 清單還沒補齊時查到的結果，補齊後要重算，所以快取鍵帶目前筆數
+const allMatches = async query => {
+  await loadIndex().then(fillIndex, () => {});
+  return matchesFor(query, index.length);
+};
+const matchesFor = (query, size) => cached(`s:${size}:${query}`, async () => {
   const local = searchIndex(index, query);
   // 作品名已經對到很多筆，就不是在找公司，省一次查詢（同一個 Wi-Fi 共用 VNDB 額度）
   const titleHits = local.filter(x => !x.match).length;
-  const works = titleHits >= 5 ? [] : await companyWorks(query, titleHits).catch(() => []);
-  // 本機和公司都找不到（冷門作）才用作品名查 VNDB
-  const items = local.length || works.length ? [...local, ...works] : await remoteList(query);
-  return [...new Map(items.map(x => [x.id, x])).values()];
+  const companies = titleHits >= 5 ? null : () => cached(`co:${query}`, () => companyWorks(query, titleHits)).catch(() => []);
+  if (local.length) return { items: local, companies };
+  // 本機沒有：公司或冷門作品，只能等查詢回來
+  const works = companies ? await companies() : [];
+  return { items: works.length ? works : await remoteList(query), companies: null };
 });
 
 export async function searchList(query, page = 1) {
-  const all = await allMatches(query);
-  return { items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), more: page * PAGE_SIZE < all.length };
+  const { items, companies } = await allMatches(query);
+  const has = new Set(items.map(x => x.id));
+  return {
+    items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    more: page * PAGE_SIZE < items.length,
+    extra: page === 1 && companies ? async () => (await companies()).filter(x => !has.has(x.id)) : null,
+  };
 }
 
 const byId = id => ['id', '=', id];
@@ -330,19 +346,24 @@ export const fetchVisualNovel = id => cached(`vn:${id}`, async () => {
 });
 
 async function loadVisualNovel(id) {
-  const main = await post('vn', { filters: byId(id), fields: DETAIL_FIELDS });
-  const vn = main.results[0];
-  if (!vn) throw new Error('VNDB 找不到這部作品');
-  // 一次一個，避免瞬間打太多請求
-  const release = await releaseEvidence(id);
-  const anime = (await post('vn', { filters: ['and', byId(id), ['has_anime', '=', 1]], fields: 'id' })).results.length > 0;
-  const characters = await post('character', {
+  // 只需要編號的查詢同時送（次數一樣，少排隊）；Bangumi 要等作品名回來才能查
+  const main = post('vn', { filters: byId(id), fields: DETAIL_FIELDS });
+  const releaseLoading = releaseEvidence(id);
+  const animeLoading = post('vn', { filters: ['and', byId(id), ['has_anime', '=', 1]], fields: 'id' });
+  const charactersLoading = post('character', {
     filters: ['and', ['vn', '=', byId(id)], ['or', ['role', '=', 'main'], ['role', '=', 'primary']]],
     fields: 'name,original,image.url,image.sexual,image.violence,sex,vns.id,vns.role,vns.spoiler,traits.id,traits.spoiler,traits.lie', results: 100,
   });
+  for (const p of [releaseLoading, animeLoading, charactersLoading]) p.catch(() => {});
+  const vn = (await main).results[0];
+  if (!vn) throw new Error('VNDB 找不到這部作品');
   const names = unique([vn.alttitle, ...(vn.titles ?? []).filter(t => t.lang === 'ja').map(t => t.title), vn.title]);
   const aliases = unique([...names, ...(vn.titles ?? []).map(t => t.title), ...(vn.aliases ?? [])]);
-  const bangumi = await bangumiInfo(names[0], aliases, Number(vn.released?.slice(0, 4)) || null);
+  const [bangumi, release, animeFound, characters] = await Promise.all([
+    bangumiInfo(names[0], aliases, Number(vn.released?.slice(0, 4)) || null),
+    releaseLoading, animeLoading, charactersLoading,
+  ]);
+  const anime = animeFound.results.length > 0;
   return toVisualNovel(vn, { release, anime, hair: hairColors(id, characters.results), bangumi, cast: castOf(id, characters.results) });
 }
 
