@@ -603,7 +603,7 @@ function playing(v) {
     !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
   ], mine ? [button('投降', () => {
     if (confirm(ctx.local ? '投降並看答案？' : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
-  }, { class: 'link muted surrender' })] : [
+  }, { class: 'surrender' })] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
   ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);

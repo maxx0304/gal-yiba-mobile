@@ -414,3 +414,4 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 .home .sample { gap:4px; margin:0 auto; max-width:230px; min-height:22px; font-size:.68rem; }
 .home .sample span { padding:2px 7px; }
 .series { margin:0 0 8px; padding:6px 10px; border-radius:var(--radius-input); background:var(--partial); color:var(--partial-ink); font-size:.85rem; font-weight:700; overflow-wrap:anywhere; }
+.surrender { background:oklch(52% 0.2 27); border-color:oklch(42% 0.17 27); color:oklch(98% 0.01 27); font-weight:700; }
