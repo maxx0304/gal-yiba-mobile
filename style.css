@@ -196,7 +196,7 @@ dt { color:var(--muted); } dd { overflow-wrap:anywhere; }
 .cast figcaption { font-size:.68rem; color:var(--muted); max-width:60px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .guess .cast { margin-bottom:8px; }
 .seg { flex:none; }
-.val.not { color:var(--muted); font-weight:400; text-decoration:line-through; background:var(--soft); }
+.val.not { color:var(--muted); font-weight:400; background:var(--soft); }
 .val.blank { color:var(--miss-dot); background:none; }
 .tabs { position:sticky; top:53px; z-index:2; background:var(--bg); margin:0 -12px; padding:0 12px 4px; }
 .play-top { position:sticky; top:0; z-index:4; background:var(--bg); }
