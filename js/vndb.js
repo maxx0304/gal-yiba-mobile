@@ -106,11 +106,6 @@ export function searchIndex(list, query) {
   return [...byTitle.map(e => e.item), ...byDev.map(e => ({ ...e.item, match: `開發商：${e.dev}` }))];
 }
 
-export async function popularList(page = 1) {
-  await loadIndex();
-  return { items: index.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map(e => e.item), more: page * PAGE_SIZE < index.length };
-}
-
 const remoteSearch = (text, page) => post('vn', {
   filters: ['search', '=', text], fields: LIST_FIELDS, sort: 'searchrank', results: 24, page,
 });
@@ -168,17 +163,6 @@ export const searchCharacters = query => cached(`c:${query}`, async () => {
   const items = [];
   for (const name of (await bangumiCharacterNames(query)).slice(0, 3)) items.push(...await findCharacters(name));
   return { items: [...new Map(items.map(x => [x.key, x])).values()], more: false };
-});
-
-// 還沒打字時先放熱門作品的角色
-export const popularCharacters = () => cached('c:popular', async () => {
-  await loadIndex();
-  const ids = index.slice(0, 8).map(e => e.item.id);
-  const r = await post('character', {
-    filters: ['and', ['vn', '=', ['or', ...ids.map(byId)]], ['or', ['role', '=', 'main'], ['role', '=', 'primary']]],
-    fields: CHAR_FIELDS, results: 60,
-  });
-  return { items: r.results.map(c => characterItem(c, ids)).filter(Boolean), more: false };
 });
 
 // ── 單部作品的完整比較資料 ──

@@ -56,10 +56,11 @@ async function searchSheet(page, query, id) {
   await page.locator('.sheet .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
   await page.locator(`.results button[data-id="${id}"]`).click();
 }
+const box = page => page.getByRole('searchbox', { name: '猜作品或角色' });
 async function guess(page, query, id) {
-  await tap(page, '猜一部作品');
-  await searchSheet(page, query, id);
-  await page.getByRole('button', { name: /^就猜/ }).click();
+  await box(page).fill(query);
+  await page.locator('.drop .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
+  await page.locator(`.drop button[data-id="${id}"]`).click();
 }
 const done = page => page.locator('.sheet > header').last().getByRole('button', { name: '關閉' }).click();
 const WORKS = [['CLANNAD', 'v4'], ['命運石之門', 'v2002'], ['千恋万花', 'v19073']];
@@ -67,6 +68,9 @@ const NAMES = Object.fromEntries(WORKS.map(([q, id]) => [id, q]));
 async function addWorks(page) {
   await page.getByRole('button', { name: /^指定作品與條件/ }).click();
   await page.getByRole('button', { name: '＋ 搜尋作品加入' }).click();
+  await page.getByRole('searchbox', { name: '搜尋' }).waitFor();
+  await page.waitForTimeout(500);
+  if (await page.locator('.results button').count()) throw new Error('沒打字不該列出作品');
   for (const [q, id] of WORKS) await searchSheet(page, q, id);
   await done(page);
   await done(page);
@@ -109,19 +113,33 @@ try {
 
   let answer = await answerOf(host);
   const wrong = Object.keys(NAMES).filter(id => id !== answer);
-  await a.getByRole('button', { name: '猜一部作品' }).click();
-  await a.locator('.results button .cover').first().waitFor();
+  check(await a.getByRole('button', { name: '猜一部作品' }).count() === 0 && await box(a).isVisible(), '輸入框直接在對局畫面上');
+  check(await a.locator('.drop').isHidden(), '還沒打字不跳清單');
+  await box(a).fill('千');
+  await a.locator('.drop .results button .cover.thumb').first().waitFor();
+  check(await a.locator('.drop .results button').first().locator('small').count() <= 1, '每列只有小圖、名稱和一行副名稱');
+  await a.waitForTimeout(2500);
   await shot(a, '03-search');
-  await a.locator('.sheet button[data-kind="char"]').click();
-  await a.locator('.results button img.portrait').first().waitFor();
-  check(true, '搜角色：熱門角色附立繪');
-  await a.getByRole('searchbox', { name: '搜尋' }).fill('真紅');
-  await a.locator('.sheet .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
-  await a.locator('.results button img.portrait').first().waitFor();
-  check((await a.locator('.results button').first().textContent()).includes('《'), '打角色名即時列出立繪與出自哪部');
+  await a.locator('.guessbar button[data-kind="char"]').click();
+  await box(a).fill('真紅');
+  await a.locator('.drop .hint[role=status]').filter({ hasText: '搜尋結果' }).waitFor();
+  await a.locator('.drop .results button img.thumb').first().waitFor();
+  check((await a.locator('.drop .results button').first().textContent()).includes('《'), '打角色名即時列出立繪與出自哪部');
   await a.waitForTimeout(2500);
   await shot(a, '03b-characters');
-  await done(a);
+  // 模擬鍵盤彈出（畫面變矮）
+  const full = a.viewportSize();
+  await a.setViewportSize({ width: full.width, height: 360 });
+  await a.waitForTimeout(500);
+  check(await a.evaluate(() => {
+    const rect = s => document.querySelector(s).getBoundingClientRect();
+    return rect('#timer').top >= 0 && rect('.guessbar input').bottom <= innerHeight && rect('.drop').bottom <= innerHeight && rect('.drop').height >= 120;
+  }), '畫面變矮時倒數、輸入框、下拉清單都還在畫面裡');
+  await shot(a, '03c-keyboard');
+  await a.setViewportSize(full);
+  await a.locator('.guessbar button[data-kind="work"]').click();
+  await a.locator('.tabs').click({ position: { x: 2, y: 2 } });
+  await box(a).fill('');
   await guess(a, NAMES[wrong[0]], wrong[0]);
   await cards(a).first().waitFor();
   await guess(a, NAMES[wrong[1]], wrong[1]);
@@ -134,7 +152,7 @@ try {
   await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
   check(await a.locator('.board dt').count() === 12, '線索板 12 項整理目前已知');
-  check(await a.evaluate(() => document.querySelector('footer.dock').getBoundingClientRect().top >= document.querySelector('.board').getBoundingClientRect().bottom - 1), '線索板在一個畫面裡看得完');
+  check(await a.evaluate(() => document.querySelector('.board').getBoundingClientRect().bottom <= innerHeight), '線索板在一個畫面裡看得完');
   await shot(a, '06-board');
   await tap(a, '猜測紀錄');
   await host.getByRole('button', { name: '戰況' }).click();
@@ -156,8 +174,8 @@ try {
   check(true, '房主重新整理後房間仍在、玩家自動接回');
 
   // ── 預設「繼續猜」：上方小通知，不透露答案 ──
-  await a.getByRole('button', { name: '猜一部作品' }).click();
-  await a.locator('.sheet .countdown').waitFor();
+  await box(a).fill('千');
+  await a.locator('.drop .results button').first().waitFor();
   await guess(b, NAMES[answer], answer);
   await Promise.all([host, a].map(p => p.locator('.notice', { hasText: '阿豪 猜出正確答案' }).waitFor()));
   await host.waitForTimeout(400);
@@ -166,9 +184,9 @@ try {
   await host.locator('.notice').waitFor({ state: 'detached', timeout: 8000 });
   check(true, '橫幅短暫停留後自己收掉');
   check(await host.locator('.announce').count() === 0 && await host.locator('.answer').count() === 0, '繼續猜：只跳小通知，不公布答案');
-  check(await a.locator('.sheet .countdown').count() === 1, '別人正在搜尋時不被打斷');
+  check(await a.evaluate(() => document.activeElement?.value === '千' && !document.querySelector('.drop').hidden), '別人猜中時，正在打字的人不被打斷');
   await see(b, '你猜中了！等其他人猜完');
-  await done(a);
+  await box(a).fill('');
   check(await a.getByRole('button', { name: '看大家' }).count() === 0, '還在猜的人看不到別人的猜測');
   await tap(b, '進入觀戰');
   await b.locator('.spectating').waitFor();
@@ -241,11 +259,11 @@ try {
   await tap(host, '開始');
   await Promise.all([host, a, b].map(p => p.locator('#timer').waitFor()));
   answer = await answerOf(host);
-  await a.getByRole('button', { name: '猜一部作品' }).click();
-  await a.locator('.sheet .countdown').waitFor();
+  await box(a).fill('千');
+  await a.locator('.drop .results button').first().waitFor();
   await guess(b, NAMES[answer], answer);
   await Promise.all([host, a, b].map(p => p.locator('.announce').waitFor()));
-  check(await a.locator('.sheet').count() === 0, '直接結束：開著的搜尋自動關掉');
+  check(await a.locator('.guessbar').count() === 0, '直接結束：打到一半的輸入列跟著收掉');
   check((await host.locator('.announce h2').textContent()) === '阿豪猜出正確答案', '直接結束：每支手機跳出公告');
   await host.waitForTimeout(1500);
   await shot(host, '07d-announce');

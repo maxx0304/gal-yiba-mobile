@@ -3,7 +3,7 @@ import * as R from './room.js';
 import { createController } from './host.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
 import { pickAnswerId, fetchVisualNovel } from './vndb.js';
-import { openSearch } from './search.js';
+import { openSearch, guessBar } from './search.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
 import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, TIERS, formatValue } from './ui.js';
@@ -23,7 +23,8 @@ let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = ''
 
 const root = document.getElementById('app');
 // 主要動作固定在下方拇指容易按到的位置
-function screen(name, body, actions = []) {
+// pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）
+function screen(name, body, actions = [], pinned = null) {
   const same = name === screenName;
   const y = window.scrollY;
   const opened = same ? [...root.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id) : [];
@@ -31,7 +32,9 @@ function screen(name, body, actions = []) {
   root.className = name.split(':')[0];
   const scrolled = same ? [...root.querySelectorAll('.cast')].map(el => el.scrollLeft) : [];
   const foot = [actions].flat(Infinity).filter(Boolean);
-  root.replaceChildren(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
+  for (const el of [...root.children]) if (el !== pinned) el.remove();
+  if (pinned && pinned.parentNode !== root) root.append(pinned);
+  root.append(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
   for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
   root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
   window.scrollTo(0, same ? y : 0);
@@ -402,14 +405,20 @@ function spectate(v, people) {
   ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : []);
 }
 
-function openGuess() {
-  openSearch({
-    title: '猜哪一部？',
-    aside: h('span.countdown', { 'data-countdown': '' }, `剩 ${clock(secondsLeft(deadline))}`),
-    confirm: '就猜',
-    mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
-    pick: item => ctx.send({ type: 'guess', id: item.id }),
-  });
+// 對局畫面上方固定區：倒數、猜題輸入列、分頁
+let top = null;
+function playTop(v) {
+  const key = `${v.code}:${v.round.number}`;
+  if (top?.key !== key) {
+    top?.bar.destroy();
+    const bar = guessBar({
+      mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
+      pick: item => ctx.send({ type: 'guess', id: item.id }),
+    });
+    const head = h('div'), tabs = h('div.tabs');
+    top = { key, bar, head, tabs, el: h('div.play-top', head, bar.el, tabs) };
+  }
+  return top;
 }
 
 // 大家的進度與記分板收在面板裡，點「戰況」才看（10 人也不擠掉線索）
@@ -447,22 +456,27 @@ function playing(v) {
       h('small', `剩 ${left} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`)),
     ctx.local ? null : button('戰況', openStandings, { class: 'standings' }),
     button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }));
-  const start = !guesses.length && mine ? h('p.lead', '先隨便猜一部，線索就會出現在這裡。') : null;
+  const start = !guesses.length && mine ? h('p.lead', '在上面輸入作品或角色名，隨便猜一部，線索就會出現在這裡。') : null;
   if (seenGuess.split(':')[1] !== String(v.round.number)) tab = 'guess';
   // 新卡片出現時回到「猜」分頁並捲回頂端
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
   if (fresh !== seenGuess) { seenGuess = fresh; tab = 'guess'; screenName = ''; }
 
+  const fixed = playTop(v);
+  fixed.head.replaceChildren(header);
+  fixed.tabs.replaceChildren(choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); }));
+  fixed.bar.el.hidden = !mine;
+  fixed.bar.update(!!v.pending);
+
   screen(`playing:${v.round.number}`, [
-    header, ctx.error ? h('p.alert', ctx.error) : null,
+    ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    h('div.tabs', choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })),
     tab === 'board' ? [guesses.length ? null : start, clueBoard(v.rules.comparisonKeys, guesses)]
       : [start, [...guesses].reverse().map((g, i) => guessCard(g, { cast: i === 0 }))],
-  ], mine
-    ? button(v.pending ? '查資料中…' : '猜一部作品', openGuess, { class: 'primary', disabled: v.pending })
-    : [h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
-      people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null]);
+  ], mine ? [] : [
+    h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
+    people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
+  ], fixed.el);
 }
 
 // ── 結算 ──

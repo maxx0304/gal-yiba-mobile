@@ -165,16 +165,13 @@ dt { color:var(--muted); } dd { overflow-wrap:anywhere; }
 .sheet { width:100%; max-width:480px; max-height:88dvh; background:var(--bg); border-radius:var(--radius) 22px 0 0; display:flex; flex-direction:column; }
 .sheet.full { height:100dvh; max-height:100dvh; border-radius:0; }
 .sheet > header { display:flex; justify-content:space-between; align-items:center; padding:10px 8px 6px 16px; }
-.sheet > form:not(.sheet-foot) { padding:0 16px 10px; border-bottom:1px solid var(--line); }
+.sheet > form { padding:0 16px 10px; border-bottom:1px solid var(--line); }
 .sheet-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 16px 24px; display:flex; flex-direction:column; gap:8px; }
 .sheet-body > * { flex:none; }
-.sheet-foot { border-top:1px solid var(--line); padding:10px 16px max(12px,env(safe-area-inset-bottom)); }
-.sheet-foot button.primary { width:100%; min-height:54px; }
 .results li + li { border-top:1px solid var(--line); }
-.results button { width:100%; border:0; background:none; border-radius:var(--radius); display:flex; gap:12px; align-items:center; text-align:left; padding:8px 4px; }
-.results button.on { background:var(--accent-wash); }
+.results button { width:100%; border:0; background:none; border-radius:var(--radius); display:flex; gap:10px; align-items:center; text-align:left; padding:5px 4px; min-height:52px; }
 .results .text { flex:1; min-width:0; display:flex; flex-direction:column; }
-.results b { line-height:1.35; }
+.results b { line-height:1.35; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .results small { color:var(--muted); font-size:.78rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .results em { font-style:normal; font-size:.78rem; color:var(--accent); font-weight:700; flex:none; }
 .picked li { display:flex; align-items:center; gap:10px; padding:4px 0; }
@@ -191,6 +188,7 @@ dt { color:var(--muted); } dd { overflow-wrap:anywhere; }
 
 .sheet > form .seg { margin-top:8px; }
 .cover.portrait { width:52px; height:64px; object-fit:cover; object-position:top; }
+.cover.thumb { width:42px; height:42px; object-fit:cover; object-position:top; }
 .cover.mini { width:26px; height:36px; border-radius:5px; }
 .cast { display:flex; gap:8px; overflow-x:auto; flex:none; padding-bottom:4px; }
 .cast figure { flex:0 0 60px; display:flex; flex-direction:column; gap:3px; align-items:center; }
@@ -201,10 +199,20 @@ dt { color:var(--muted); } dd { overflow-wrap:anywhere; }
 .val.not { color:var(--muted); font-weight:400; text-decoration:line-through; background:var(--soft); }
 .val.blank { color:var(--miss-dot); background:none; }
 .tabs { position:sticky; top:53px; z-index:2; background:var(--bg); margin:0 -12px; padding:0 12px 4px; }
+.play-top { position:sticky; top:0; z-index:4; background:var(--bg); }
+.play-top .play-head { position:static; margin:0; }
+.play-top .tabs { position:static; margin:0; padding:6px 12px 0; }
+.playing main { padding-top:8px; }
+.guessbar { position:relative; display:flex; gap:6px; padding:8px 12px 0; }
+.guessbar input:not([type=checkbox]) { flex:1; width:0; min-width:0; padding:8px 10px; border-color:var(--accent); }
+.guessbar .seg { padding:3px; gap:2px; }
+.guessbar .seg button { min-height:40px; padding:4px 7px; font-size:.82rem; white-space:nowrap; }
+.drop { position:absolute; z-index:6; top:calc(100% + 4px); left:12px; right:12px; overflow-y:auto; overscroll-behavior:contain; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 8px 24px var(--scrim); padding:0 4px; }
+.drop > p:empty { display:none; }
+.drop > p { padding:6px 8px; }
 .line { display:flex; align-items:center; gap:10px; margin-top:6px; }
 .line h3 { margin:0; flex:none; width:4.5em; }
 .line .seg { flex:1; }
-.countdown { margin-left:auto; margin-right:8px; font-variant-numeric:tabular-nums; font-weight:700; color:var(--accent); }
 summary small { margin-left:auto; margin-right:8px; color:var(--muted); font-weight:400; }
 summary small + ::after, summary:has(small)::after { margin-left:0; }
 .legend .val { min-width:7em; justify-content:center; }
