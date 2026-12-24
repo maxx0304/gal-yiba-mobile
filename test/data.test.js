@@ -79,6 +79,6 @@ describe('本機搜尋（聚會時省 VNDB 次數）', () => {
     expect(searchIndex(list, '千恋万花').map(x => x.id)).toEqual(['v2']);
     expect(searchIndex(list, 'senren banka').map(x => x.id)).toEqual(['v2']);
   });
-  it('開發商名也找得到', () => expect(searchIndex(list, 'key')[0]).toMatchObject({ id: 'v1', match: '開發商 · Key' }));
+  it('開發商名也找得到', () => expect(searchIndex(list, 'key')[0]).toMatchObject({ id: 'v1', match: '開發商：Key' }));
   it('找不到回空（交給 VNDB 查）', () => expect(searchIndex(list, 'zzz')).toEqual([]));
 });

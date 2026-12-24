@@ -299,7 +299,7 @@ function openPool() {
 
 // ── 房間 ──
 const topbar = title => h('nav.topbar',
-  button(ctx.local ? '‹ 首頁' : '‹ 離開', ctx.quit, { class: 'link' }), h('h2', title), button('怎麼玩', howTo, { class: 'link' }));
+  button(ctx.local ? '首頁' : '離開', ctx.quit, { class: 'link' }), h('h2', title), button('怎麼玩', howTo, { class: 'link' }));
 
 const DIFFICULTY = [['novice', '簡單', '前100'], ['standard', '普通', '前250'], ['veteran', '困難', '前500'], ['master', '超難', '前1024']];
 
@@ -322,7 +322,7 @@ function lobby(v) {
       !x.online ? h('small', '斷線') : x.id === v.hostId ? h('small', '房主') : null))));
 
   const extras = [v.custom.length ? `指定 ${v.custom.length} 部` : '', p.allAgesOnly ? '全年齡' : '',
-    p.includeOtome ? '含乙女' : '', p.includeChina ? '含中國' : '', p.includeWest ? '含歐美' : ''].filter(Boolean).join('・');
+    p.includeOtome ? '含乙女' : '', p.includeChina ? '含中國' : '', p.includeWest ? '含歐美' : ''].filter(Boolean).join('、');
   const pool = h('section', h('h3', '出什麼題'),
     v.custom.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
     button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
@@ -331,7 +331,7 @@ function lobby(v) {
   const rulesBox = ctx.host ? h('section',
     ctx.local ? null : h('div.line', h('h3', '玩幾題'), choices(R.BEST_OF.map(n => [n, `${n} 題`]), rules.bestOf, bestOf => set({ bestOf }))),
     h('div.line', h('h3', '每題時間'), choices(R.TIME_OPTIONS.map(s => [s, `${s / 60} 分`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
-    : h('p.hint.center', `${rules.bestOf} 題・每題 ${rules.roundTimeSeconds / 60} 分鐘`);
+    : h('p.hint.center', `共 ${rules.bestOf} 題，每題 ${rules.roundTimeSeconds / 60} 分鐘`);
 
   screen('lobby', [topbar(ctx.local ? '練習' : '房間'), alert, invite, players, pool, rulesBox],
     ctx.host
@@ -376,7 +376,7 @@ function playing(v) {
     h('strong', { id: 'timer', role: 'timer', class: secondsLeft(deadline) <= 30 ? 'low' : '' }, clock(secondsLeft(deadline))),
     h('div.lives', { 'aria-label': `剩 ${left} 次` },
       h('span', Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < left ? 'on' : '' }))),
-      h('small', `剩 ${left} 次${v.rules.bestOf > 1 && !ctx.local ? `・第 ${v.round.number} 題` : ''}`)),
+      h('small', `剩 ${left} 次${v.rules.bestOf > 1 && !ctx.local ? `，第 ${v.round.number} 題` : ''}`)),
     ctx.local ? null : button('戰況', openStandings, { class: 'standings' }),
     button('?', howTo, { class: 'help', 'aria-label': '怎麼玩' }));
   const start = !guesses.length && mine ? h('p.lead', '先隨便猜一部，線索就會出現在這裡。') : null;
@@ -398,7 +398,7 @@ function playing(v) {
 // ── 結算 ──
 function standing(v) {
   const me = v.players.find(p => p.id === v.you);
-  return `你 ${me?.wins ?? 0} 分・第 ${1 + v.players.filter(p => p.wins > (me?.wins ?? 0)).length} 名`;
+  return `你 ${me?.wins ?? 0} 分，第 ${1 + v.players.filter(p => p.wins > (me?.wins ?? 0)).length} 名`;
 }
 function result(v) {
   const done = v.phase === 'finished';

@@ -54,7 +54,7 @@ export function listItem(vn, match) {
   return {
     id: vn.id, title,
     original: vn.alttitle || vn.title,
-    sub: [vn.released?.slice(0, 4), dev && (dev.original || dev.name)].filter(Boolean).join('・'),
+    sub: [vn.released?.slice(0, 4), dev && (dev.original || dev.name)].filter(Boolean).join('，'),
     image: safeImage(vn.image),
     ...(match ? { match } : {}),
   };
@@ -103,7 +103,7 @@ export function searchIndex(list, query) {
   byTitle.sort((a, b) => rank(a) - rank(b));
   const seen = new Set(byTitle);
   const byDev = list.filter(e => !seen.has(e) && e.devs.some(n => n.startsWith(q)));
-  return [...byTitle.map(e => e.item), ...byDev.map(e => ({ ...e.item, match: `開發商 · ${e.dev}` }))];
+  return [...byTitle.map(e => e.item), ...byDev.map(e => ({ ...e.item, match: `開發商：${e.dev}` }))];
 }
 
 export async function popularList(page = 1) {

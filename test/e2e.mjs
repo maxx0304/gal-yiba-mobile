@@ -175,7 +175,7 @@ try {
   await tap(host, '再玩一場');
   await a.getByText('等房主按開始').waitFor();
   check(true, '房主可以再玩一場');
-  await host.locator('.topbar').getByRole('button', { name: '‹ 離開' }).click();
+  await host.locator('.topbar').getByRole('button', { name: '離開', exact: true }).click();
   await see(a, '房主解散了房間');
   check(true, '房主離開後玩家回首頁');
 
