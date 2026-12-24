@@ -185,6 +185,11 @@ async function releaseEvidence(id) {
   return summarizeReleases(id, releases);
 }
 
+// 同一家的主機算同一個平台。PS 系列原作就併成 PlayStation；任天堂各機種（含掌機）在這裡併成 Nintendo
+const NINTENDO = new Set(['swi', 'sw2', 'wii', 'wiu', 'nds', 'n3d', 'gba', 'gbc', 'nes', 'sfc']);
+export const platformsOf = codes => normalizeComparisonPlatforms(codes.map(c => (NINTENDO.has(c) ? 'swi' : c)))
+  .map(name => (name === 'Nintendo Switch' ? 'Nintendo' : name));
+
 // 只看官方完整版：最早日期、年齡分級、發行商
 export function summarizeReleases(id, releases) {
   const dates = [], publishers = new Set();
@@ -255,7 +260,7 @@ export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) 
     animeAdaptation: anime == null ? null : anime ? 'has_adaptation' : 'none',
     ageRating: release?.ageRating ?? null,
     isOtome: tagDetails.some(t => t.id === OTOME),
-    platforms: orNull(normalizeComparisonPlatforms(vn.platforms ?? [])),
+    platforms: orNull(platformsOf(vn.platforms ?? [])),
     languages: orNull(vn.languages ?? []),
     tags: selectImportantTags(tagDetails, [], 0).map(t => t.name),
     tagDetails,
@@ -278,7 +283,7 @@ export const cleanDescription = text => (text || '')
   .replace(/\n{3,}/g, '\n\n').trim();
 
 // 查過的作品存在手機上一週，少打 API（VNDB 每個 IP 5 分鐘 200 次，同一個 Wi-Fi 共用）
-const STORE = 'vn-cache8', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
+const STORE = 'vn-cache9', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
 const readStore = () => { try { return JSON.parse(globalThis.localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 function remember(id, vn) {
   try {

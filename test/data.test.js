@@ -1,3 +1,4 @@
+import { platformsOf } from '../js/vndb.js';
 import { describe, expect, it } from 'vitest';
 import { matchSubject, summaryOf } from '../js/bangumi.js';
 import {
@@ -82,3 +83,10 @@ describe('本機搜尋（聚會時省 VNDB 次數）', () => {
   it('開發商名也找得到', () => expect(searchIndex(list, 'key')[0]).toMatchObject({ id: 'v1', match: '開發商：Key' }));
   it('找不到回空（交給 VNDB 查）', () => expect(searchIndex(list, 'zzz')).toEqual([]));
 });
+
+describe('平台', () => {
+  it('任天堂各機種併成一個，PS 系列也是一個', () => {
+    expect(platformsOf(['swi', 'nds', 'n3d', 'wii', 'ps2', 'psv', 'ps4', 'win'])).toEqual(['PC', 'PlayStation', 'Nintendo']);
+  });
+});
+
