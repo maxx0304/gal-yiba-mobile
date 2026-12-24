@@ -427,7 +427,7 @@ button:active:not(:disabled) { transform:scale(.96); filter:brightness(.95); }
 .roster li.off { opacity:.5; }
 .play-top .roster { padding-left:16px; padding-right:16px; }
 /* 表情貼圖：按鈕在左下角，收到的貼圖從右側冒出，不擋點擊 */
-.emotes { position:fixed; z-index:6; left:12px; bottom:calc(84px + env(safe-area-inset-bottom)); }
+.emotes { position:fixed; z-index:6; left:12px; bottom:calc(112px + env(safe-area-inset-bottom)); }
 .emote-toggle { min-height:44px; padding:0 16px; border-radius:999px; box-shadow:0 4px 16px var(--scrim); font-weight:700; }
 .emote-panel { position:absolute; left:0; bottom:52px; width:min(320px, calc(100vw - 24px)); display:grid; grid-template-columns:repeat(5,1fr); gap:4px; padding:8px; background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 24px var(--scrim); max-height:50dvh; overflow-y:auto; }
 .emote-panel[hidden] { display:none; }

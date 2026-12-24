@@ -708,6 +708,7 @@ function playing(v) {
 // 打開時記下這一場的名次；房主先回大廳也不會把正在看的人拉走
 let podium = null;
 function openPodium(v) {
+  closeNotice();
   podium = { players: v.players, history: v.history, winners: v.matchWinnerIds };
   screenName = '';
   redraw();
@@ -722,7 +723,7 @@ function ceremony(v) {
   const champions = ranked.filter(p => podium.winners.includes(p.id)).map(p => (p.id === v.you ? '你' : p.name));
   // 站台順序：第二、第一、第三
   const stand = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
-  screen('podium', [
+  screen('ceremony', [
     h('p.hint.center', '本場結束'),
     h('h1.outcome', champions.length > 1 ? `${champions.join('、')} 並列冠軍` : champions[0] === '你' ? '你是冠軍！' : `${champions[0] ?? ranked[0]?.name} 是冠軍`),
     h('ol.podium', stand.map(p => h('li', { class: `rank${Math.min(rankOf(p), 3)}${p.id === v.you ? ' mine' : ''}` },
