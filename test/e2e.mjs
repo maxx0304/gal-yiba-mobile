@@ -247,6 +247,7 @@ try {
   check(await b.locator('.scoreboard thead th').count() === 5 && await b.locator('.scoreboard td.got').count() === 9, '記分板列出每一題得分與總分');
   check((await b.locator('.scoreboard tbody tr').first().textContent()).includes('45'), '總分正確：15 × 3 = 45');
   await shot(b, '10-final', true);
+  await tap(host, '看頒獎');
   await tap(host, '再玩一場');
   await a.getByText('等房主按開始').waitFor();
   await a.getByText('上一場記分板').waitFor();
@@ -279,6 +280,7 @@ try {
   for (const p of [host, a, b]) await p.locator('.announce button').click();
   await see(b, '你是冠軍！');
   check(true, '直接結束：第一次就中得 14 分，兩題過 20 分奪冠');
+  await tap(host, '看頒獎');
   await tap(host, '再玩一場');
   await a.getByText('等房主按開始').waitFor();
   check(true, '房主可以再玩一場');

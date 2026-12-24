@@ -136,6 +136,7 @@ function home(error) {
   closeAnnounce();
   closeNotice();
   stage = '';
+  podium = null;
   present = null;
   unmountEmotes();
   document.body.classList.remove('with-emotes');
@@ -703,6 +704,40 @@ function playing(v) {
   ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);
 }
 
+// ── 頒獎 ──
+// 打開時記下這一場的名次；房主先回大廳也不會把正在看的人拉走
+let podium = null;
+function openPodium(v) {
+  podium = { players: v.players, history: v.history, winners: v.matchWinnerIds };
+  screenName = '';
+  redraw();
+}
+function closePodium() {
+  podium = null;
+  screenName = '';
+}
+function ceremony(v) {
+  const ranked = [...podium.players].sort((a, b) => b.wins - a.wins);
+  const rankOf = p => 1 + ranked.filter(x => x.wins > p.wins).length;
+  const champions = ranked.filter(p => podium.winners.includes(p.id)).map(p => (p.id === v.you ? '你' : p.name));
+  // 站台順序：第二、第一、第三
+  const stand = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
+  screen('podium', [
+    h('p.hint.center', '本場結束'),
+    h('h1.outcome', champions.length > 1 ? `${champions.join('、')} 並列冠軍` : champions[0] === '你' ? '你是冠軍！' : `${champions[0] ?? ranked[0]?.name} 是冠軍`),
+    h('ol.podium', stand.map(p => h('li', { class: `rank${Math.min(rankOf(p), 3)}${p.id === v.you ? ' mine' : ''}` },
+      h('b', p.name), h('small', `${p.wins} 分`), h('span', String(rankOf(p)))))),
+    ranked.length > 3 ? h('ul.players', ranked.slice(3).map(p => h('li',
+      h('span.who', `${rankOf(p)}. ${p.name}`, p.id === v.you ? h('small', '（你）') : null), h('b', `${p.wins} 分`)))) : null,
+    h('details', { 'data-id': 'score' }, h('summary', '每一題的得分'), scoreboard(podium.players, podium.history, v.you)),
+  ], [
+    button('回首頁', ctx.quit, { class: v.phase === 'lobby' ? 'link' : 'tonal' }),
+    v.phase === 'lobby' ? button('回房間', () => { closePodium(); redraw(); }, { class: 'primary' })
+      : ctx.host ? button('再玩一場', () => { closePodium(); ctx.send({ type: 'lobby' }); }, { class: 'primary' })
+        : h('p.hint.center', '等房主開下一場'),
+  ]);
+}
+
 // ── 結算 ──
 // 這一題自己拿了幾分、怎麼來的
 function myGain(v) {
@@ -751,7 +786,9 @@ function result(v) {
     v.everyone ? h('section', h('h3', '大家猜的順序（點名字看細節）'), orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer))
       : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 次`), [...guesses].reverse().map(g => guessCard(g))) : null,
     ]),
-  ], !ctx.host
+  ], done && competitive
+    ? button('看頒獎', () => openPodium(v), { class: 'primary' })
+    : !ctx.host
     ? h('p.hint.center', done ? '等房主開下一場' : '等房主按下一題')
     : [done || ctx.local ? null : button('結束這一場', () => { if (confirm('結束這一場？記分板會保留到下一場開始。')) ctx.send({ type: 'lobby' }); }, { class: 'link' }),
       button(v.busy ? '出題中…' : done ? '再玩一場' : '下一題', () => ctx.send({ type: done ? 'lobby' : 'next' }), { class: 'primary', disabled: v.busy })]);
@@ -811,7 +848,10 @@ function redraw() {
   if (stage && now !== stage) { closeSheets(); closeAnnounce(); watching = ''; }
   if (view.phase === 'lobby') { closeNotice(); resetPlay(); }
   stage = now;
-  if (view.phase === 'lobby') lobby(view);
+  // 下一場開始了就收掉頒獎
+  if (view.phase !== 'finished' && view.phase !== 'lobby') podium = null;
+  if (podium) ceremony(view);
+  else if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
   else if (view.phase === 'setting') setting(view);
   else result(view);

@@ -453,3 +453,16 @@ body.with-emotes #app main { padding-bottom:64px; }
 .seg:has(button small) { flex-wrap:wrap; }
 .seg button:has(small) { flex:1 0 30%; }
 .seg button small { white-space:nowrap; }
+/* 頒獎台 */
+.podium { display:flex; justify-content:center; align-items:flex-end; gap:8px; list-style:none; margin:16px 0; }
+.podium li { flex:1; max-width:120px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; animation:rise .5s ease-out both; }
+.podium b { max-width:100%; overflow-wrap:anywhere; }
+.podium li.mine b { color:var(--accent); }
+.podium small { color:var(--muted); }
+.podium span { width:100%; display:grid; place-items:center; font-size:2rem; font-weight:800; border-radius:12px 12px 0 0; background:var(--surface); border:1px solid var(--line); }
+.podium .rank1 { animation-delay:.6s; }
+.podium .rank2 { animation-delay:.3s; }
+.podium .rank1 span { height:140px; background:var(--partial); color:var(--partial-ink); border-color:transparent; }
+.podium .rank2 span { height:100px; }
+.podium .rank3 span { height:72px; }
+@media (prefers-reduced-motion:reduce) { .podium li { animation:none; } }
