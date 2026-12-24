@@ -18,7 +18,7 @@ const raw = (id, patch = {}) => ({
 describe('角色資料', () => {
   const c = toCharacter(raw('c1', { vns: [vn('v1'), vn('v1'), vn('v2', { released: '2020-01-01', votecount: 10, rating: 80 }), vn('v3', { spoiler: 1 })] }), [{ original: '遥 そら' }]);
   it('只用非劇透、非性相關的特徵，翻成中文', () => {
-    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], developer: ['Yuzusoft'], traits: ['遥 そら', '17 歲', '155 cm', '馬尾', '巫女', '溫柔'] });
+    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], developer: ['Yuzusoft'], traits: ['遥 そら', '17 歲', '155 cm', '巫女', '溫柔', '馬尾'] });
   });
   it('登場作品不重複、不含劇透登場', () => {
     expect(c).toMatchObject({ appearances: 2, debutYear: 2016, latestYear: 2020, topRating: 8, workIds: ['v1', 'v2'] });
@@ -83,13 +83,14 @@ describe('猜作品的標籤', () => {
     expect(workTags([t('g2', 'Fantasy', 1.6), t('g105', 'Science Fiction', 3)], [{ name: '奇幻', count: 5 }, { name: '推理', count: 900 }]))
       .toEqual(['奇幻', '推理', '科幻']);
   });
-  it('猜測卡列出全部標籤，每個各自判定', () => {
+  it('猜測卡照重要度列前 20 個，後面的猜中才出現', () => {
     const room = R.createRoom('ABCDE', 'solo');
     R.join(room, 'secret-key-0', '我');
-    R.startMatch(room, demo('v1', { allTags: ['甲', '乙', '丙', '丁', '戊', '己', '庚'] }), 1000);
-    R.guess(room, 'p1', demo('v2', { allTags: ['庚', '辛', '壬', '癸', '子', '丑', '寅', '卯', '辰', '巳'] }), 2000);
+    const guessTags = Array.from({ length: 30 }, (_, i) => `標${i}`);
+    R.startMatch(room, demo('v1', { allTags: ['標3', '標25', '別的'] }), 1000);
+    R.guess(room, 'p1', demo('v2', { allTags: guessTags }), 2000);
     const r = R.viewFor(room, 'p1', 3000).game.guesses[0].comparison.find(c => c.key === 'tags');
-    expect(r).toMatchObject({ status: 'partial', overlap: ['庚'] });
-    expect(r.guessValue).toHaveLength(10);
+    expect(r).toMatchObject({ status: 'partial', overlap: ['標3', '標25'] });
+    expect(r.guessValue).toEqual([...guessTags.slice(0, 20), '標25']);
   });
 });

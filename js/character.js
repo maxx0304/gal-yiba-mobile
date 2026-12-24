@@ -14,6 +14,11 @@ export const CHAR_KEYS = [
 // 數值差在這個範圍內算接近
 export const CHAR_NEAR = { appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
 const ROLES = ['main', 'primary', 'side', 'appears'];
+export const TOP_TAGS = 20;
+const RANKED = new Set(['tags', 'traits']);
+// 角色特徵的重要度（VNDB 沒有給分數）：身分、個性最能認人，接著髮型、外形、服裝
+const GROUPS = ['Role', 'Personality', 'Hair', 'Body', 'Clothes', 'Items', 'Engages in', 'Subject of'];
+const groupRank = t => (GROUPS.indexOf(t.group_name) + 1 || GROUPS.length + 1);
 const ROLE_WORD = { main: '主角', primary: '主要角色', side: '配角', appears: '客串' };
 const SEX_WORD = { m: '男', f: '女', b: '兩性', n: '無性別' };
 
@@ -43,7 +48,7 @@ export function toCharacter(c, va = []) {
   const group = (name, words) => unique(traits.filter(t => t.group_name === name).map(t => words[t.name]));
   const hair = group('Hair', HAIR_COLORS);
   const eyes = group('Eyes', EYE_WORDS);
-  const tags = unique(traits.filter(t => t.group_name !== 'Eyes' && !(t.group_name === 'Hair' && HAIR_COLORS[t.name])).map(t => traitWord(t.name)));
+  const tags = unique([...traits].sort((a, b) => groupRank(a) - groupRank(b)).filter(t => t.group_name !== 'Eyes' && !(t.group_name === 'Hair' && HAIR_COLORS[t.name])).map(t => traitWord(t.name)));
   const years = works.map(v => Number(v.released?.slice(0, 4))).filter(y => y > 1970 && y < 2100);
   const ratings = works.map(v => v.rating).filter(r => r != null);
   const role = ROLES.find(r => works.some(v => v.role === r));
@@ -108,8 +113,8 @@ export function compareList(key, guess, answer) {
   const has = new Set(answer);
   const overlap = guess.filter(v => has.has(v));
   const exact = guess.length === answer.length && overlap.length === answer.length;
-  // 全部列出，中的排前面
-  const shown = [...overlap, ...guess.filter(v => !has.has(v))];
+  // 標籤清單本身照重要度排：只列前 TOP_TAGS 個，後面的猜中才出現，順序不動。其他清單全部列出、中的排前面
+  const shown = RANKED.has(key) ? guess.filter((v, i) => i < TOP_TAGS || has.has(v)) : [...overlap, ...guess.filter(v => !has.has(v))];
   return {
     key, status: exact ? 'exact' : overlap.length ? 'partial' : 'miss',
     overlap, guessValue: shown,
