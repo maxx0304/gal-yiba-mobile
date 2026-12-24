@@ -7,7 +7,7 @@ const TOP = 100;
 
 async function pickOne() {
   const work = await pickAnswerId({}, TOP);
-  const rows = (await workCharacters(work)).filter(x => x.image && x.rank <= 1);
+  const rows = (await workCharacters(work)).filter(x => x.image && x.modest && x.rank <= 1);
   return rows[Math.floor(Math.random() * rows.length)];
 }
 

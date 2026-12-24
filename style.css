@@ -63,10 +63,8 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 
 /* 首頁 */
 .hero { text-align:center; padding:8px 0 6px; }
-/* 隨機角色放右下角；按鈕維持置中，角色另外定位不會擠到它們 */
-.lower { position:relative; display:flex; flex-direction:column; align-items:center; min-height:158px; }
-.mascot { position:absolute; right:0; top:0; width:112px; display:flex; flex-direction:column; align-items:center; gap:2px; }
-.mascot img { height:138px; max-width:100%; object-fit:contain; border-radius:var(--radius); }
+.mascot { height:142px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px; margin-top:8px; }
+.mascot img { height:122px; max-width:60%; object-fit:contain; }
 .mascot figcaption { font-size:.7rem; color:var(--muted); line-height:1.3; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .home main { position:relative; }
 .foot { margin-top:auto; display:flex; flex-direction:column; align-items:center; }

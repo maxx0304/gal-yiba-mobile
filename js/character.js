@@ -97,7 +97,7 @@ export const workCharacters = vnId => cached(`work:${vnId}`, async () => {
   });
   const rows = r.results.map(c => {
     const at = openWorks(c).find(v => v.id === vnId);
-    return at && { id: c.id, title: c.original || c.name, image: safeImage(c.image, 'url'), rank: ROLES.indexOf(at.role) };
+    return at && { id: c.id, title: c.original || c.name, image: safeImage(c.image, 'url'), rank: ROLES.indexOf(at.role), modest: (c.image?.sexual ?? 1) < 0.1 };
   }).filter(x => x && x.rank <= 2);
   return rows.sort((a, b) => a.rank - b.rank || !!b.image - !!a.image);
 });
