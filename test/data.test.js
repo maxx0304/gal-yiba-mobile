@@ -102,11 +102,9 @@ describe('同系列', () => {
   const uta = seriesKeys('v562', [rel('v20431', 'seq'), rel('v3144', 'ser'), rel('v10557', 'set')]);
   const subahibi = seriesKeys('v3144', [rel('v562', 'ser')]);
   const himawari = seriesKeys('v10557', [rel('v562', 'set')]);
-  it('前作續作、直接標同系列的算', () => {
-    expect(same(toki, uta)).toBe(true);
-    expect(same(uta, subahibi)).toBe(true);
-  });
-  it('舞台相同、或隔一層的「同系列」不算', () => {
+  it('前作續作算', () => expect(same(toki, uta)).toBe(true));
+  it('VNDB 的「同系列」「舞台相同」不算', () => {
+    expect(same(uta, subahibi)).toBe(false);
     expect(same(uta, himawari)).toBe(false);
     expect(same(toki, subahibi)).toBe(false);
     expect(same(toki, himawari)).toBe(false);
