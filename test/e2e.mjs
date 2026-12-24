@@ -144,7 +144,7 @@ try {
   await shot(a, '05-cards', true);
   await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
-  check(await a.locator('.board dt').count() === 12, '線索板 12 項整理目前已知');
+  check(await a.locator('.board dt').count() === 10, '線索板 10 項整理目前已知');
   check(await a.locator('.board dd[data-key="tags"] .val').count() >= 4, '線索板列出猜過的全部標籤');
   await shot(a, '06-board', true);
   await tap(a, '猜測紀錄');

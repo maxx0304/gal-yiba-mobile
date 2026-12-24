@@ -18,10 +18,10 @@ const raw = (id, patch = {}) => ({
 describe('角色資料', () => {
   const c = toCharacter(raw('c1', { vns: [vn('v1'), vn('v1'), vn('v2', { released: '2020-01-01', votecount: 10, rating: 80 }), vn('v3', { spoiler: 1 })] }), [{ original: '遥 そら' }]);
   it('只用非劇透、非性相關的特徵，翻成中文', () => {
-    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], traits: ['馬尾', '巫女', '溫柔'], voice: ['遥 そら'] });
+    expect(c).toMatchObject({ sex: '女', role: '主要角色', hair: ['白'], eyes: ['藍'], developer: ['Yuzusoft'], traits: ['遥 そら', '馬尾', '巫女', '溫柔'] });
   });
   it('登場作品不重複、不含劇透登場', () => {
-    expect(c).toMatchObject({ appearances: 2, debutYear: 2016, latestYear: 2020, topRating: 8, popularity: 5000, workIds: ['v1', 'v2'] });
+    expect(c).toMatchObject({ appearances: 2, debutYear: 2016, latestYear: 2020, topRating: 8, workIds: ['v1', 'v2'] });
   });
   it('比較：數值接近與方向、清單部分命中', () => {
     const answer = toCharacter(raw('c2', { age: 18, height: 170, traits: [trait('White', 'Hair'), trait('Miko', 'Role'), trait('Maid', 'Role')] }));
@@ -30,8 +30,7 @@ describe('角色資料', () => {
     expect(r.height).toMatchObject({ status: 'miss', direction: 'higher' });
     expect(r.hair.status).toBe('exact');
     expect(r.traits).toMatchObject({ status: 'partial', overlap: ['巫女'] });
-    expect(r.traits.guessValue[0]).toBe('巫女');
-    expect(r.voice.status).toBe('unknown');
+    expect(r.developer.status).toBe('exact');
     const g = characterGuess(c, answer, 1, CHAR_KEYS);
     expect(g.titleStatus).toBe('partial');
     expect(clueFor('age', [g]).yes[0]).toBe('18 歲 – 19 歲');
@@ -61,7 +60,8 @@ describe('猜角色的房間', () => {
     expect(R.viewFor(room, b, T).round.answer).toMatchObject({ displayTitle: '芳乃', works: ['v1'] });
     R.toLobby(room);
     R.setRules(room, { subject: 'work' });
-    expect(room.rules.comparisonKeys).toContain('tags');
+    expect(room.rules.comparisonKeys).toEqual(R.WORK_KEYS);
+    expect([...R.WORK_KEYS, ...CHAR_KEYS].filter(k => /VoteCount|popularity/.test(k))).toEqual([]);
   });
 });
 

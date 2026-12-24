@@ -18,12 +18,14 @@ export const TARGET_STEP = 5;
 export const AFTER_HIT = ['continue', 'end'];
 // 猜作品或猜角色
 export const SUBJECTS = ['work', 'char'];
+// 不比人氣票數（看評分就夠了）；票數仍用來排難度
+export const WORK_KEYS = defaultComparisonKeys.filter(k => !k.endsWith('VoteCount'));
 
 const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), mode, subject: 'work', afterHit: 'continue', targetScore: 20 },
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), comparisonKeys: [...WORK_KEYS], mode, subject: 'work', afterHit: 'continue', targetScore: 20 },
     custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
@@ -89,7 +91,7 @@ export function setRules(room, patch) {
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
   if (SUBJECTS.includes(patch.subject)) {
     room.rules.subject = patch.subject;
-    room.rules.comparisonKeys = [...(patch.subject === 'char' ? CHAR_KEYS : defaultComparisonKeys)];
+    room.rules.comparisonKeys = [...(patch.subject === 'char' ? CHAR_KEYS : WORK_KEYS)];
   }
 }
 

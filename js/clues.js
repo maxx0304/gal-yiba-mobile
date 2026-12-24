@@ -5,8 +5,8 @@ import { formatValue } from './format.js';
 
 const PLAYTIME = ['very_short', 'short', 'medium', 'long', 'very_long'];
 const NUMERIC = { age: { near: 2, step: 1, digits: 0 }, height: { near: 5, step: 1, digits: 0 }, appearances: { near: 2, step: 1, digits: 0 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.5, step: 0.01, digits: 2 }, releaseYear: { near: 5, step: 1, digits: 0 }, vndbRating: { near: 1, step: 0.01, digits: 2 }, bangumiRating: { near: 1, step: 0.1, digits: 1 } };
-const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags', 'hair', 'eyes', 'voice', 'traits']);
-const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount', 'popularity']);
+const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags', 'hair', 'eyes', 'traits']);
+const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount']);
 
 const norm = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 

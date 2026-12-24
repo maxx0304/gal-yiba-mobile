@@ -4,7 +4,7 @@ import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 
 export const CHAR_KEYS = [
   'sex', 'role', 'hair', 'eyes', 'age', 'height', 'appearances', 'debutYear', 'latestYear',
-  'topRating', 'popularity', 'developer', 'voice', 'traits',
+  'topRating', 'developer', 'traits',
 ];
 // 數值差在這個範圍內算接近
 export const CHAR_NEAR = { age: 2, height: 5, appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.5 };
@@ -41,7 +41,6 @@ export function toCharacter(c, va = []) {
   const tags = unique(traits.filter(t => t.group_name !== 'Eyes' && !(t.group_name === 'Hair' && HAIR_COLORS[t.name])).map(t => TRAIT_WORDS[t.name]));
   const years = works.map(v => Number(v.released?.slice(0, 4))).filter(y => y > 1970 && y < 2100);
   const ratings = works.map(v => v.rating).filter(r => r != null);
-  const votes = works.map(v => v.votecount).filter(n => n != null);
   const role = ROLES.find(r => works.some(v => v.role === r));
   return {
     id: c.id,
@@ -61,10 +60,10 @@ export function toCharacter(c, va = []) {
     debutYear: years.length ? Math.min(...years) : null,
     latestYear: years.length ? Math.max(...years) : null,
     topRating: ratings.length ? Math.max(...ratings) / 10 : null,
-    popularity: votes.length ? Math.max(...votes) : null,
-    developer: orNull(unique(works.flatMap(v => (v.developers ?? []).map(d => d.name)))),
-    voice: orNull(unique(va.map(x => x.original || x.name))),
-    traits: orNull(tags),
+    // 開發商只列代表作（最多人評分的那部）的，不把移植版、外傳的公司全列出來
+    developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
+    // 聲優也算標籤
+    traits: orNull(unique([...va.map(x => x.original || x.name), ...tags])),
   };
 }
 
@@ -117,11 +116,6 @@ export function compareList(key, guess, answer) {
 function compareOne(key, g, a) {
   if (g == null || a == null) return { key, status: 'unknown', guessValue: g ?? null };
   if (Array.isArray(g)) return compareList(key, g, a);
-  if (key === 'popularity') {
-    const tier = v => [50, 250, 500, 1000, 2500, 4000].filter(n => v >= n).length;
-    const d = tier(a) - tier(g);
-    return { key, status: !d ? 'exact' : Math.abs(d) === 1 ? 'partial' : 'miss', ...(d ? { direction: d > 0 ? 'higher' : 'lower' } : {}), basis: 'tier', guessValue: g };
-  }
   if (typeof g === 'number') {
     if (g === a) return { key, status: 'exact', guessValue: g };
     return { key, status: Math.abs(a - g) <= CHAR_NEAR[key] + 1e-9 ? 'partial' : 'miss', direction: a > g ? 'higher' : 'lower', guessValue: g };

@@ -7,7 +7,7 @@ export const LABELS = {
   vndbVoteCount: 'VNDB 人氣', bangumiVoteCount: 'Bangumi 人氣', animeAdaptation: '動畫化',
   ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '標籤',
   sex: '性別', role: '身分', hair: '髮色', eyes: '瞳色', age: '年齡', height: '身高', appearances: '登場作品數',
-  debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', popularity: '作品人氣', voice: '聲優', traits: '角色特徵',
+  debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', traits: '標籤',
 };
 const WORDS = {
   very_short: '極短', short: '短篇', medium: '中篇', long: '長篇', very_long: '超長篇',
@@ -34,7 +34,6 @@ export function formatValue(key, value) {
     return value.map(v => (key === 'heroineHairColor' ? WORDS[v] ?? v : v)).join('、');
   }
   if (typeof value === 'number') {
-    if (key === 'popularity') return `${value.toLocaleString('zh-TW')} 票`;
     if (key === 'topRating') return value.toFixed(2);
     if (key === 'age') return `${value} 歲`;
     if (key === 'height') return `${value} cm`;

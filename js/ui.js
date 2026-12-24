@@ -92,13 +92,13 @@ export function clueBoard(keys, guesses) {
 // 一次猜測一張卡：左邊項目名、右邊彩色小標籤。清單型的項目逐個上色，中了哪幾個一眼看得出來
 const ROWS = [
   ['開發商', ['developer']], ['發行商', ['publisher']], ['劇本家', ['scenarioWriter']], ['發售年份', ['releaseYear']],
-  ['評分', ['vndbRating', 'bangumiRating']], ['人氣票數', ['vndbVoteCount', 'bangumiVoteCount']],
+  ['評分', ['vndbRating', 'bangumiRating']],
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
   // 猜角色
   ['性別身分', ['sex', 'role']], ['髮色', ['hair']], ['瞳色', ['eyes']], ['年齡身高', ['age', 'height']],
-  ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], ['作品人氣', ['popularity']],
-  ['聲優', ['voice']], ['特徵', ['traits']],
+  ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], 
+  ['標籤', ['traits']],
 ];
 // 票數只比級距，直接寫級距，不寫實際數字
 function tierText(key, value) {
