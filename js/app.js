@@ -30,7 +30,21 @@ const root = document.getElementById('app');
 const wide = window.matchMedia('(min-width: 840px)');
 const panes = (main, side) => h('div.panes', h('div.pane', main), h('aside.pane', side));
 // 主要動作固定在下方拇指容易按到的位置
-// pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）。side 是寬螢幕右邊整欄的內容
+// 寬螢幕的線索整理：預設收在右邊，按一下滑出、再按一下收回。重畫時維持原本的開合
+let boardOpen = false;
+function drawer(board) {
+  const panel = h('aside.side', board);
+  const toggle = button('', () => { boardOpen = !boardOpen; paint(); }, { class: 'drawer-toggle' });
+  const paint = () => {
+    panel.classList.toggle('open', boardOpen);
+    toggle.textContent = boardOpen ? '收起線索 ›' : '‹ 線索整理';
+    toggle.setAttribute('aria-expanded', String(boardOpen));
+  };
+  paint();
+  return [panel, toggle];
+}
+
+// pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）。side 是寬螢幕的線索抽屜
 function screen(name, body, actions = [], pinned = null, side = null) {
   const same = name === screenName;
   const y = pendingSwap ? 0 : window.scrollY;
@@ -42,7 +56,7 @@ function screen(name, body, actions = [], pinned = null, side = null) {
   const swap = () => {
     for (const el of [...root.children]) if (el !== pinned) el.remove();
     if (pinned && pinned.parentNode !== root) root.append(pinned);
-    root.append(h('main', body), ...(side ? [h('aside.side', side)] : []), ...(foot.length ? [h('footer.dock', foot)] : []));
+    root.append(h('main', body), ...(side ?? []), ...(foot.length ? [h('footer.dock', foot)] : []));
     for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
     root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
     window.scrollTo(0, same ? y : 0);
@@ -499,7 +513,7 @@ function spectate(v, people) {
       : watchTab === 'board' && !wide.matches ? clueBoard(v.rules.comparisonKeys, list)
         : [...list].reverse().map(g => guessCard(g)),
   ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : [],
-  null, wide.matches ? clueBoard(v.rules.comparisonKeys, list, `${person.name} 的線索整理`) : null);
+  null, wide.matches ? drawer(clueBoard(v.rules.comparisonKeys, list, `${person.name} 的線索整理`)) : null);
 }
 
 // 對局畫面上方固定區：倒數、猜題輸入列、分頁
@@ -580,7 +594,7 @@ function playing(v) {
   ], mine ? [] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
-  ], fixed.el, wide.matches ? board('線索整理') : null);
+  ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);
 }
 
 // ── 結算 ──
