@@ -68,7 +68,7 @@ export function createController({ room, services, notify, sendError, now = Date
       try {
         const vn = await loading;
         if (room.round !== round) throw new Error('這一題已經結束');
-        R.guess(room, seat, vn, received);
+        R.guess(room, seat, vn, received, now());
       } catch (e) {
         sendError(seat, e.message);
       }
@@ -106,7 +106,9 @@ export function createController({ room, services, notify, sendError, now = Date
   // 時限前送出、還在查資料的答案要算數
   function tick() {
     const t = now();
-    if (room.phase === 'active' && (!pending.size || t > room.round.deadline + GUESS_GRACE_MS) && R.expire(room, t)) notify();
+    if (room.phase !== 'active') return;
+    const waiting = new Set([...pending].filter(seat => t <= (room.round.games[seat]?.deadline ?? 0) + GUESS_GRACE_MS));
+    if (R.expire(room, t, waiting)) notify();
   }
 
   return { dispatch, tick, view, settled: () => queue };

@@ -27,7 +27,7 @@ describe('房主控制器', () => {
     await flush();
     expect(room.phase).toBe('lobby');
     await control.dispatch(host, { type: 'start' });
-    R.expire(room, 2_000_000);
+    R.expire(room, 20_000_000);
     control.dispatch(guest, { type: 'next' });
     await flush();
     expect(room.phase).toBe('round_result');
@@ -46,13 +46,11 @@ describe('房主控制器', () => {
     const { room, host, control, advance } = setup({ delays: { v2: 10 } });
     await control.dispatch(host, { type: 'start' });
     control.dispatch(host, { type: 'guess', id: 'v2' });
-    advance(301_000);
+    advance(61_000);
     control.tick();
-    expect(room.phase).toBe('active');
+    expect(room.round.games[host].guesses).toHaveLength(0);
     await flush();
-    expect(room.round.games[host].guesses).toHaveLength(1);
-    control.tick();
-    expect(room.phase).toBe('round_result');
+    expect(room.round.games[host].guesses.map(g => g.visualNovelId)).toEqual(['v2']);
   });
   it('抽題失敗回報房主並留在大廳', async () => {
     const { room, host, errors } = setup();

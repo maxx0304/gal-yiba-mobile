@@ -284,3 +284,6 @@ details .board-scroll { border:0; }
 .drop-head { display:flex; align-items:center; gap:6px; position:sticky; top:0; background:var(--surface); z-index:1; }
 .drop-head b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lobby section > .seg + .seg { margin-top:6px; }
+.done-clock { font-size:1.5rem; min-width:3.2em; color:var(--muted); }
+.guess.timeout header { margin:0; }
+.guess.timeout b { color:var(--muted); }

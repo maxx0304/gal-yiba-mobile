@@ -107,6 +107,8 @@ try {
   await setTarget('加 5 分', 30);
   await setTarget('加 5 分', 35);
   await noOverflow(host, '房間畫面');
+  // 測試步驟多，每次作答時間調到最長，免得中途超時
+  await host.locator('.seg button[data-value="120"]').click();
   await tap(host, '開始');
   await Promise.all([host, a, b].map(p => p.locator('#timer').waitFor()));
   check(true, '房主按開始，三支手機一起進入');
@@ -144,7 +146,7 @@ try {
   await shot(a, '05-cards', true);
   await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
-  check(await a.locator('.board dt').count() === 10, '線索板 10 項整理目前已知');
+  check(await a.locator('.board dt').count() === 7, '線索板和猜測卡同樣的 7 列');
   check(await a.locator('.board dd[data-key="tags"] .val').count() >= 4, '線索板列出猜過的全部標籤');
   await shot(a, '06-board', true);
   await tap(a, '猜測紀錄');
@@ -351,6 +353,23 @@ try {
   check((await chr.locator('.answer h2').textContent()) === target.displayTitle, '猜角色：打角色名直接猜中，公布角色');
   await chr.waitForTimeout(2000);
   await shot(chr, '19-char-answer');
+  // ── 指定公司與超時 ──
+  const co = await phone('公司');
+  await tap(co, '一個人練習');
+  await co.locator('.seg button[data-value="30"]').click();
+  await co.getByRole('button', { name: /^指定作品與條件/ }).click();
+  await tap(co, '＋ 指定公司');
+  await co.getByRole('searchbox', { name: '搜尋公司' }).fill('柚子社');
+  await co.locator('.results button[data-id="p98"]').click();
+  await done(co);
+  await co.getByRole('button', { name: /Yuzusoft/ }).waitFor();
+  await tap(co, '開始');
+  await co.locator('#timer').waitFor({ timeout: 90_000 });
+  const only = await co.evaluate(() => JSON.parse(sessionStorage.getItem('host')).room.round.answer.developer);
+  check(only.includes('Yuzusoft'), `指定公司：抽到的是柚子社作品（${only}）`);
+  await co.locator('main > article.timeout').first().waitFor({ timeout: 45_000 });
+  check(await co.locator('.lives i.on').count() === 7 && /^0:(2|3)/.test(await co.locator('#timer').textContent()), '超時扣一次機會，重新倒數');
+  await shot(co, '20-timeout');
   check(errors.length === 0, `沒有 JavaScript 錯誤 ${errors.join(' | ')}`);
 } catch (e) {
   console.error(e.message);

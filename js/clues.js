@@ -16,21 +16,21 @@ const none = { state: 'none', yes: [], no: [] };
 // hint：部分推論（同集團），用黃色；yes 裡的都是確定的值才用綠色
 const known = (state, ...yes) => ({ state, yes, no: [] });
 
+// 每猜一次就收窄範圍：答案比猜的高，猜的值就是下限；比較低就是上限。
+// 黃色（接近）的猜測再把另一端限制在接近的距離內。例：答案 2000，猜 2003 →「2003 以下」，再猜 1998 →「1998 – 2000」
 function numeric(key, list) {
-  const { near, step, digits } = NUMERIC[key];
+  const { near, digits } = NUMERIC[key];
   const round = n => Number(n.toFixed(digits));
   let lo = -Infinity, hi = Infinity;
   for (const r of list) {
     const v = r.guessValue;
     if (r.status === 'exact') return known('solved', formatValue(key, v));
-    if (!r.direction) continue;
-    const [a, b] = r.status === 'partial' ? [step, near] : [near + step, Infinity];
-    if (r.direction === 'higher') { lo = Math.max(lo, round(v + a)); hi = Math.min(hi, round(v + b)); }
-    else { hi = Math.min(hi, round(v - a)); lo = Math.max(lo, round(v - b)); }
+    if (r.direction === 'higher') { lo = Math.max(lo, v); if (r.status === 'partial') hi = Math.min(hi, round(v + near)); }
+    if (r.direction === 'lower') { hi = Math.min(hi, v); if (r.status === 'partial') lo = Math.max(lo, round(v - near)); }
   }
   if (lo === -Infinity && hi === Infinity) return none;
   const show = n => formatValue(key, n);
-  if (lo === hi) return known('solved', show(lo));
+  if (lo === hi) return known('narrowed', show(lo));
   return known('narrowed', lo === -Infinity ? `${show(hi)} 以下` : hi === Infinity ? `${show(lo)} 以上` : `${show(lo)} – ${show(hi)}`);
 }
 
@@ -42,11 +42,11 @@ function ladder(size, list, indexOf, label) {
     left = left.filter(i => {
       if (r.status === 'exact') return i === at;
       const side = r.direction === 'higher' ? i > at : r.direction === 'lower' ? i < at : true;
-      return side && (r.status === 'partial' ? Math.abs(i - at) === 1 : Math.abs(i - at) > 1);
+      return side && (r.status !== 'partial' || Math.abs(i - at) === 1);
     });
   }
   if (!left.length || left.length === size) return none;
-  return known(left.length === 1 ? 'solved' : 'narrowed', label(left));
+  return known(left.length === 1 && list.some(r => r.status === 'exact') ? 'solved' : 'narrowed', label(left));
 }
 
 function votes(key, list) {
@@ -82,12 +82,8 @@ function sets(key, list) {
 function choice(key, list) {
   const exact = list.find(r => r.status === 'exact');
   if (exact) return known('solved', formatValue(key, exact.guessValue));
-  const missed = list.find(r => r.status === 'miss');
-  // 只有兩種可能，猜錯就是另一種
-  const other = missed && (key === 'ageRating'
-    ? { all_ages: 'restricted', restricted: 'all_ages' }[missed.guessValue]
-    : { none: 'has_adaptation', has_adaptation: 'none' }[missed.guessValue]);
-  return other ? known('solved', formatValue(key, other)) : none;
+  const no = [...new Set(list.map(r => formatValue(key, r.guessValue)))];
+  return { state: 'excluded', yes: [], no };
 }
 
 export function clueFor(key, guesses) {

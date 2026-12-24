@@ -59,6 +59,7 @@ export function orderTable(players, everyone, solvers, you, pick) {
     h('tbody', Array.from({ length: rows }, (_, i) => h('tr', h('th', String(i + 1)), cols.map(p => {
       const g = everyone[p.id][i];
       if (!g) return h('td', '');
+      if (g.timeout) return h('td', h('small', '超時'));
       const hit = g.comparison.filter(c => c.status === 'exact').length;
       return h('td', { class: g.titleStatus === 'miss' ? '' : g.titleStatus },
         cover(g.cover, g.displayTitle), h('span', g.displayTitle), h('small', g.titleStatus === 'exact' ? '猜中' : `中 ${hit} 項`));
@@ -73,15 +74,22 @@ export const castRow = cast => (cast?.length
 
 // 線索板：同樣的版面，整理所有猜測後「目前知道什麼」
 export function clueBoard(keys, guesses) {
-  return h('article.guess.board', h('dl.facts', keys.map(key => {
-    const clue = clueFor(key, guesses);
-    // 清單型的 yes 是確定有的；範圍型（年份、評分、票數）只有確定時才是綠色
-    const tone = clue.state === 'solved' || clue.hint ? 'exact' : 'partial';
-    return [h('dt', { 'data-key': key }, LABELS[key]), h('dd', { 'data-key': key },
-      clue.yes.map(t => h(`span.val.${tone}`, t)),
-      (clue.hint ?? []).map(t => h('span.val.partial', t)),
-      clue.no.map(t => h('span.val.not', { 'aria-label': `不是${t}` }, t)),
-      clue.state === 'none' ? h('span.val.blank', '?') : null)];
+  // 分列、順序、名稱都和猜測卡片一樣
+  return h('article.guess.board', h('dl.facts', ROWS.map(([label, rowKeys]) => {
+    const present = rowKeys.filter(k => keys.includes(k));
+    if (!present.length) return null;
+    return [h('dt', label), h('dd', { 'data-key': present[0] }, present.flatMap(key => {
+      const clue = clueFor(key, guesses);
+      const source = SOURCE[key] ?? '';
+      // 清單型的 yes 是確定有的；範圍型（年份、評分）只有確定時才是綠色
+      const tone = clue.state === 'solved' || clue.hint ? 'exact' : 'partial';
+      return [
+        ...clue.yes.map(t => h(`span.val.${tone}`, source + t)),
+        ...(clue.hint ?? []).map(t => h('span.val.partial', t)),
+        ...clue.no.map(t => h('span.val.not', { 'aria-label': /[↑↓]$/.test(t) ? source + t : `不是${source}${t}` }, source + t)),
+        clue.state === 'none' ? h('span.val.blank', present.length > 1 ? `${LABELS[key]} ?` : '?') : null,
+      ];
+    }))];
   })));
 }
 
@@ -128,6 +136,7 @@ export function chips(r) {
 }
 
 export function guessCard(g) {
+  if (g.timeout) return h('article.guess.timeout', h('header', h('div', h('b', '超時，扣一次'), h('small', `第 ${g.guessNumber} 次`))));
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',
     h('header', cover(g.cover, g.displayTitle),

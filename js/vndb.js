@@ -319,6 +319,11 @@ async function loadVisualNovel(id) {
   return toVisualNovel(vn, { release, anime, hair: hairColors(id, characters.results), bangumi, cast: castOf(id, characters.results) });
 }
 
+export const searchDevelopers = query => cached(`p:${query}`, async () => {
+  const r = await post('producer', { filters: ['search', '=', query], fields: 'name,original', results: 15 });
+  return r.results;
+});
+
 // ── 抽答案 ──
 export function poolFilters(pool) {
   const langs = [['olang', '=', 'ja']];
@@ -333,6 +338,8 @@ export function poolFilters(pool) {
     pool.includeOtome ? null : ['tag', '!=', OTOME],
     pool.allAgesOnly ? ['release', '!=', ['has_ero', '=', 1]] : null,
   ].filter(Boolean);
+  const companies = (pool.developers ?? []).map(d => ['developer', '=', ['id', '=', d.id]]);
+  if (companies.length) filters.push(companies.length > 1 ? ['or', ...companies] : companies[0]);
   if (!filters.length) return ['id', '>=', 'v1'];
   return filters.length > 1 ? ['and', ...filters] : filters[0];
 }
@@ -351,6 +358,13 @@ export async function pickAnswerId(pool, size, custom = [], exclude = [], rand =
     return list[Math.floor(rand() * list.length)];
   }
   const filters = poolFilters(pool);
+  // 指定公司時不分難度：那幾家的作品（票數前 100）全部都可能出
+  if (pool.developers?.length) {
+    const r = await post('vn', { filters, sort: 'votecount', reverse: true, results: 100, fields: 'id' });
+    if (!r.results.length) throw new Error('這些公司抽不到作品，請放寬出題條件');
+    const list = fresh(r.results.map(v => v.id));
+    return list[Math.floor(rand() * list.length)];
+  }
   // 隨機挑「熱門前 N」裡的一頁；那一頁沒有就換下一頁
   const pages = shuffled(Array.from({ length: Math.ceil(size / PAGE) }, (_, i) => i + 1), rand).slice(0, 8);
   for (const page of pages) {

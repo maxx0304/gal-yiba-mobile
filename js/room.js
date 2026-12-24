@@ -10,7 +10,10 @@ import { CHAR_KEYS, characterGuess, compareList } from './character.js';
 export const CAPACITY = { solo: 1, race: 10 };
 export const CUSTOM_MAX = 60;
 export const CUSTOM_MIN = 3;
-export const TIME_OPTIONS = [180, 300, 600];
+export const DEVELOPERS_MAX = 5;
+// 每次作答的時間（秒）。時間到扣一次機會，重新倒數
+export const TIME_OPTIONS = [30, 60, 90, 120];
+const DEFAULT_TIME = 60;
 export const TARGET_MIN = 5;
 export const TARGET_MAX = 100;
 export const TARGET_STEP = 5;
@@ -25,7 +28,7 @@ const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), comparisonKeys: [...WORK_KEYS], mode, subject: 'work', afterHit: 'continue', targetScore: 20 },
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), comparisonKeys: [...WORK_KEYS], mode, roundTimeSeconds: DEFAULT_TIME, subject: 'work', afterHit: 'continue', targetScore: 20 },
     custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
@@ -100,6 +103,10 @@ export function setPool(room, patch) {
   if (room.phase !== 'lobby') return;
   const pool = room.rules.pool;
   if (Object.hasOwn(fameTierPoolSizes, patch.fameTier)) pool.fameTier = patch.fameTier;
+  if (Array.isArray(patch.developers)) {
+    pool.developers = patch.developers.filter(d => /^p\d+$/.test(d?.id)).slice(0, DEVELOPERS_MAX)
+      .map(d => ({ id: d.id, name: String(d.name ?? '').slice(0, 40) }));
+  }
   for (const key of ['allAgesOnly', 'includeOtome', 'includeChina', 'includeWest']) {
     if (typeof patch[key] === 'boolean') pool[key] = patch[key];
   }
@@ -141,9 +148,12 @@ export function startRound(room, answer, now = Date.now()) {
   const prepared = char ? clone(answer) : withAllTags(visualNovelForRules(answer, room.rules), answer);
   const base = char ? { id: `char-${now}`, status: 'active', guesses: [] }
     : createGameSessionForAnswer(prepared, room.rules, { now: new Date(now) });
+  // 時限是每個人各自、每次作答重算（game.deadline）；原作的整局時限不用，設成很久以後
   const games = {};
-  for (const p of room.players) if (p.online) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [] };
-  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [], deadline: now + room.rules.roundTimeSeconds * 1000 };
+  for (const p of room.players) {
+    if (p.online) games[p.id] = { ...clone(base), id: `${base.id}:${p.id}`, guesses: [], deadline: now + limit(room), deadlineAt: new Date(now + 1e11).toISOString() };
+  }
+  room.round = { number: room.roundsPlayed + 1, answer: prepared, games, solvers: [] };
   room.recent = [answer.id, ...room.recent].slice(0, 50);
   room.phase = 'active';
   room.winnerId = null;
@@ -157,9 +167,8 @@ export const tighten = (r, answer) => (NEAR[r.key] && r.status !== 'unknown' && 
   ? { ...r, status: Math.abs(r.guessValue - answer[r.key]) <= NEAR[r.key] + 1e-9 ? 'partial' : 'miss' } : r);
 const tagResult = (guess, answer) => (guess?.length && answer ? compareList('tags', guess, answer) : { key: 'tags', status: 'unknown', guessValue: null });
 
-function submitCharacter(room, game, character, now) {
+function submitCharacter(room, game, character) {
   if (game.status !== 'active') return { ok: false, error: 'GAME_FINISHED', game };
-  if (now > room.round.deadline) return { ok: false, error: 'GAME_EXPIRED', game };
   if (game.guesses.some(g => g.visualNovelId === character.id)) return { ok: false, error: 'DUPLICATE_GUESS', game };
   const record = characterGuess(character, room.round.answer, game.guesses.length + 1, room.rules.comparisonKeys);
   const guesses = [...game.guesses, record];
@@ -202,17 +211,35 @@ function settleIfAllDone(room) {
   if (Object.values(room.round.games).every(g => g.status !== 'active')) settle(room);
 }
 
-export function guess(room, id, visualNovel, now = Date.now()) {
+const limit = room => room.rules.roundTimeSeconds * 1000;
+
+// 超時的次數記成一筆空的猜測：佔一次機會，沒有任何線索
+function timeOut(room, id, now) {
+  let game = room.round.games[id];
+  let changed = false;
+  while (game.status === 'active' && now >= game.deadline) {
+    const number = game.guesses.length + 1;
+    const guesses = [...game.guesses, { guessNumber: number, visualNovelId: `timeout-${number}`, timeout: true, displayTitle: '超時', titleStatus: 'miss', comparison: [], cover: null, cast: [] }];
+    game = { ...game, guesses, status: guesses.length >= room.rules.maxGuesses ? 'lost' : 'active', deadline: game.deadline + limit(room) };
+    changed = true;
+  }
+  room.round.games[id] = game;
+  return changed;
+}
+
+// at：房主收到答案的時間（用來判定有沒有超時）；now：判定完成的時間（下一次倒數從這裡起算）
+export function guess(room, id, visualNovel, at = Date.now(), now = at) {
+  if (room.phase !== 'active') throw new Error('這一題已經結束');
+  if (room.round.games[id] && timeOut(room, id, at)) settleIfAllDone(room);
   if (room.phase !== 'active') throw new Error('這一題已經結束');
   const game = room.round.games[id];
   if (!game) throw new Error('你不在這一題裡');
   const char = room.rules.subject === 'char';
-  const outcome = char ? submitCharacter(room, game, visualNovel, now) : submitGuess(game, visualNovel, new Date(now));
-  room.round.games[id] = outcome.game;
+  const outcome = char ? submitCharacter(room, game, visualNovel) : submitGuess(game, visualNovel, new Date(at));
+  room.round.games[id] = { ...outcome.game, deadline: now + limit(room) };
   if (!outcome.ok) {
     if (outcome.error === 'DUPLICATE_GUESS') throw new Error('這部猜過了');
-    if (outcome.error !== 'GAME_EXPIRED') throw new Error('你的回合已經結束');
-    return expire(room, now);
+    throw new Error('你的回合已經結束');
   }
   const record = outcome.game.guesses.at(-1);
   if (!char) {
@@ -235,13 +262,13 @@ export function guess(room, id, visualNovel, now = Date.now()) {
   settleIfAllDone(room);
 }
 
-export function expire(room, now = Date.now()) {
-  if (room.phase !== 'active' || now < room.round.deadline) return false;
-  for (const [id, g] of Object.entries(room.round.games)) {
-    if (g.status === 'active') room.round.games[id] = { ...g, status: 'expired' };
-  }
-  settle(room);
-  return true;
+// skip：答案已經送到、還在查資料的人先不算超時
+export function expire(room, now = Date.now(), skip = new Set()) {
+  if (room.phase !== 'active') return false;
+  let changed = false;
+  for (const id of Object.keys(room.round.games)) if (!skip.has(id) && timeOut(room, id, now)) changed = true;
+  if (changed) settleIfAllDone(room);
+  return changed;
 }
 
 // 回大廳；記分板留著給大家看，下一場開始才歸零
@@ -267,6 +294,7 @@ function sharedGuesses(room, id, reveal) {
 export function viewFor(room, id, now = Date.now()) {
   const reveal = room.phase === 'round_result' || room.phase === 'finished';
   const game = room.round?.games[id];
+  const left = g => (room.phase === 'active' && g?.status === 'active' ? Math.max(0, g.deadline - now) : 0);
   return {
     code: room.code, phase: room.phase, you: id, hostId: hostId(room), rules: room.rules,
     players: room.players.map(p => {
@@ -275,6 +303,7 @@ export function viewFor(room, id, now = Date.now()) {
         id: p.id, name: p.name, online: p.online, wins: room.scores[p.id] ?? 0,
         // 別人只看得到用了幾次、最多中幾項，看不到猜了什麼
         status: theirs?.status ?? null,
+        remainingMs: left(theirs),
         count: theirs?.guesses.length ?? 0,
         best: theirs?.guesses.length ? Math.max(...theirs.guesses.map(g => g.comparison.filter(c => c.status === 'exact').length)) : null,
       };
@@ -282,7 +311,7 @@ export function viewFor(room, id, now = Date.now()) {
     custom: room.custom.map(({ by, ...x }) => ({ ...x, mine: by === id })),
     round: room.round && {
       number: room.round.number,
-      remainingMs: Math.max(0, room.round.deadline - now),
+      remainingMs: left(game),
       answer: reveal ? Object.fromEntries((room.rules.subject === 'char' ? CHAR_ANSWER_FIELDS : ANSWER_FIELDS).map(k => [k, room.round.answer[k] ?? null])) : null,
     },
     game: game ? { status: game.status, guesses: game.guesses } : null,

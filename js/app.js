@@ -2,7 +2,7 @@
 import * as R from './room.js';
 import { createController } from './host.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { pickAnswerId, fetchVisualNovel } from './vndb.js';
+import { pickAnswerId, fetchVisualNovel, searchDevelopers } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
 import { clubBadge } from './club.js';
@@ -20,7 +20,7 @@ store.set(sessionStorage, 'pid', pid);
 
 const services = { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter };
 let view = null, ctx = null;      // 目前房間畫面與操作方式
-let deadline = 0;                 // 用自己手機的時鐘倒數
+let deadlines = {};               // 每個人這次作答的截止時間，用自己手機的時鐘倒數
 let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '', watchTab = 'guess';
 
 const root = document.getElementById('app');
@@ -77,6 +77,7 @@ function howTo() {
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
         h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
         h('li', '沒猜中但猜到同系列作品（猜角色是同作品的角色）：1 分')),
+      h('p', '每次作答各自倒數（房主可設定秒數），時間到扣一次機會、重新倒數。'),
       h('p', '房主的手機就是伺服器，螢幕要一直開著。'),
       credit(),
     ],
@@ -249,21 +250,24 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) keep
 // ── 畫面更新 ──
 function show(v) {
   view = v;
-  if (v.round) deadline = Date.now() + v.round.remainingMs;
+  deadlines = Object.fromEntries(v.players.map(p => [p.id, Date.now() + p.remainingMs]));
   // 只有倒數時間不同就不重畫
-  const key = JSON.stringify({ ...v, round: v.round && { ...v.round, remainingMs: 0 } });
+  const key = JSON.stringify({ ...v, players: v.players.map(p => ({ ...p, remainingMs: 0 })), round: v.round && { ...v.round, remainingMs: 0 } });
   if (key !== drawnKey || screenName === 'connecting') { drawnKey = key; redraw(); }
 }
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const secondsLeft = until => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+// 某個人的倒數；猜完的人沒有時間可倒
+const countdown = (id, active) => (active
+  ? h('strong', { id: 'timer', role: 'timer', 'data-seat': id, class: secondsLeft(deadlines[id]) <= 10 ? 'low' : '' }, clock(secondsLeft(deadlines[id])))
+  : h('strong', { class: 'done-clock' }, '—'));
 setInterval(() => {
   const timer = document.getElementById('timer');
-  for (const el of document.querySelectorAll('[data-countdown]')) el.textContent = `剩 ${clock(secondsLeft(deadline))}`;
-  if (timer) {
-    timer.textContent = clock(secondsLeft(deadline));
-    timer.classList.toggle('low', secondsLeft(deadline) <= 30);
-  }
+  if (!timer) return;
+  const seconds = secondsLeft(deadlines[timer.dataset.seat]);
+  timer.textContent = clock(seconds);
+  timer.classList.toggle('low', seconds <= 10);
 }, 250);
 
 const nameOf = id => view.players.find(p => p.id === id)?.name ?? '（已離開）';
@@ -294,6 +298,36 @@ function addWorks() {
   });
 }
 
+// 只出某幾家公司的作品
+function addDeveloper() {
+  const input = h('input', { type: 'search', autocomplete: 'off', enterKeyHint: 'search', placeholder: '公司名，例如 柚子社、Key', 'aria-label': '搜尋公司' });
+  const note = h('p.hint', { role: 'status' });
+  const list = h('ul.results');
+  let seq = 0, timer;
+  const search = async () => {
+    const mine = ++seq, query = input.value.trim();
+    list.replaceChildren();
+    note.textContent = query ? '搜尋中…' : '';
+    if (!query) return;
+    try {
+      const found = await searchDevelopers(query);
+      if (mine !== seq) return;
+      note.textContent = found.length ? '' : '找不到，換個寫法試試（日文或英文名）';
+      list.replaceChildren(...found.map(d => h('li', button([h('span.text', h('b', d.name), d.original ? h('small', d.original) : null)], () => {
+        const now = view.rules.pool.developers ?? [];
+        if (!now.some(x => x.id === d.id)) ctx.send({ type: 'setPool', patch: { developers: [...now, { id: d.id, name: d.name }] } });
+        sheet.close();
+      }, { 'data-id': d.id }))));
+    } catch (e) {
+      if (mine === seq) note.textContent = e.message;
+    }
+  };
+  input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 400); };
+  const sheet = openSheet('指定公司', { full: true, head: h('form', { onsubmit: e => { e.preventDefault(); clearTimeout(timer); search(); } }, input), onClose: () => { clearTimeout(timer); seq++; } });
+  sheet.body.append(note, list);
+  input.focus();
+}
+
 function openPool() {
   openSheet('指定作品與條件', {
     render: () => {
@@ -306,6 +340,10 @@ function openPool() {
         v.custom.length ? h('ul.picked', v.custom.map(x => h('li', cover(x.image, x.title), h('span', x.title),
           ctx.host || x.mine ? button('✕', () => ctx.send({ type: 'poolRemove', id: x.id }), { 'aria-label': `移除 ${x.title}` }) : h('small', x.byName)))) : null,
         button('＋ 搜尋作品加入', addWorks, { class: 'wide' }),
+        h('h3', '只出這些公司'),
+        (p.developers ?? []).length ? h('ul.picked', p.developers.map(d => h('li', h('span', d.name),
+          button('✕', () => set({ developers: p.developers.filter(x => x.id !== d.id) }), { 'aria-label': `移除 ${d.name}` })))) : h('p.hint', '不選就是所有公司。指定公司後，難度分級不套用。'),
+        (p.developers ?? []).length < R.DEVELOPERS_MAX ? button('＋ 指定公司', addDeveloper, { class: 'wide' }) : null,
         h('h3', '隨機出題的條件'),
         toggle('只出全年齡作品', p.allAgesOnly, x => set({ allAgesOnly: x })),
         toggle('包含乙女遊戲', p.includeOtome, x => set({ includeOtome: x })),
@@ -340,20 +378,21 @@ function lobby(v) {
     h('ul.names', v.players.map(x => h('li', { class: [x.online ? '' : 'off', x.id === v.you ? 'mine' : ''].join(' ').trim() }, x.name,
       !x.online ? h('small', '斷線') : x.id === v.hostId ? h('small', '房主') : null))));
 
-  const extras = [v.custom.length ? `指定 ${v.custom.length} 部` : '', p.allAgesOnly ? '全年齡' : '',
+  const companies = (p.developers ?? []).map(d => d.name);
+  const extras = [v.custom.length ? `指定 ${v.custom.length} 部` : '', ...companies, p.allAgesOnly ? '全年齡' : '',
     p.includeOtome ? '含乙女' : '', p.includeChina ? '含中國' : '', p.includeWest ? '含歐美' : ''].filter(Boolean).join('、');
   const pool = h('section', h('h3', '出什麼題'),
     ctx.host ? choices([['work', '猜作品'], ['char', '猜角色']], rules.subject ?? 'work', subject => ctx.send({ type: 'setRules', patch: { subject } }))
       : h('p.lead', rules.subject === 'char' ? '這一場：猜角色' : '這一場：猜作品'),
-    v.custom.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
+    v.custom.length || companies.length ? null : choices(DIFFICULTY, p.fameTier, fameTier => ctx.send({ type: 'setPool', patch: { fameTier } })),
     button([h('span', '指定作品與條件', extras ? h('small', extras) : null), h('i', '›')], openPool, { class: 'row' }));
 
   const set = patch => ctx.send({ type: 'setRules', patch });
   const rulesBox = ctx.host ? h('section',
     ctx.local ? null : h('div.line', h('h3', '猜中後'), choices([['continue', '繼續猜'], ['end', '直接結束']], rules.afterHit, afterHit => set({ afterHit }))),
     ctx.local ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
-    h('div.line', h('h3', '每題時間'), choices(R.TIME_OPTIONS.map(s => [s, `${s / 60} 分`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
-    : h('p.hint.center', `先得 ${rules.targetScore} 分獲勝，每題 ${rules.roundTimeSeconds / 60} 分鐘，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
+    h('div.line', h('h3', '每次作答'), choices(R.TIME_OPTIONS.map(s => [s, `${s} 秒`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
+    : h('p.hint.center', `先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
 
   const last = !ctx.local && v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '上一場記分板'), scoreboard(v.players, v.history, v.you)) : null;
 
@@ -377,7 +416,7 @@ function openPlayer(id) {
 
 // ── 觀戰：猜完的人可以切換看每個人的猜題畫面，即時更新 ──
 const watchable = v => (v.everyone ? v.players.filter(p => p.id !== v.you && v.everyone[p.id]) : []);
-const statusText = p => (!p.online ? '斷線' : { won: '猜中了', lost: '用完了', expired: '超時' }[p.status] ?? `猜了 ${p.count} 次`);
+const statusText = p => (!p.online ? '斷線' : { won: '猜中了', lost: '用完了' }[p.status] ?? `猜了 ${p.count} 次`);
 
 function watch(id) {
   watching = id;
@@ -394,7 +433,7 @@ function spectate(v, people) {
 
   screen(`watch:${person.id}:${v.round.number}`, [
     h('header.play-head.spectating',
-      h('strong', { id: 'timer', role: 'timer' }, clock(secondsLeft(deadline))),
+      countdown(person.id, person.status === 'active'),
       h('div.lives', { 'aria-label': `${person.name} 剩 ${left} 次` },
         h('span', Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < left ? 'on' : '' }))),
         h('small', `觀戰中：${person.name}，${statusText(person)}`)),
@@ -431,7 +470,7 @@ function openStandings() {
   openSheet('戰況', {
     render: () => {
       const v = view;
-      const word = { won: '猜中了', lost: '用完了', expired: '超時' };
+      const word = { won: '猜中了', lost: '用完了' };
       return [
         h('h3', `這一題（先得 ${v.rules.targetScore} 分獲勝）`),
         h('ul.players', v.players.map(p => h('li',
@@ -455,7 +494,7 @@ function playing(v) {
   const keys = v.rules.comparisonKeys;
   const header = h('header.play-head',
     button('‹', ctx.quit, { class: 'link quit', 'aria-label': ctx.local ? '回首頁' : '離開房間' }),
-    h('strong', { id: 'timer', role: 'timer', class: secondsLeft(deadline) <= 30 ? 'low' : '' }, clock(secondsLeft(deadline))),
+    countdown(v.you, mine),
     h('div.lives', { 'aria-label': `剩 ${left} 次` },
       h('span', Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < left ? 'on' : '' }))),
       h('small', `剩 ${left} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`)),
@@ -467,7 +506,10 @@ function playing(v) {
   if (seenGuess.split(':')[1] !== String(v.round.number)) tab = 'guess';
   // 新卡片出現時回到「猜」分頁並捲回頂端
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
-  if (fresh !== seenGuess) { seenGuess = fresh; tab = 'guess'; screenName = ''; }
+  if (fresh !== seenGuess) {
+    if (seenGuess.startsWith(`${v.code}:${v.round.number}:`) && guesses.at(-1)?.timeout) toast('時間到，扣一次機會');
+    seenGuess = fresh; tab = 'guess'; screenName = '';
+  }
 
   const fixed = playTop(v);
   fixed.head.replaceChildren(header);
@@ -508,7 +550,7 @@ function result(v) {
   const title = series ? (champions.length > 1 ? `${champions.join('、')}並列冠軍` : champions[0] === '你' ? '你是冠軍！' : `${champions[0] ?? ''} 是冠軍`)
     : v.solvers.length > 1 ? `${v.solvers.length} 人猜中`
       : v.winnerId ? (v.winnerId === v.you ? '你猜中了！' : `${nameOf(v.winnerId)} 搶先猜中`)
-        : v.game?.status === 'expired' ? '時間到' : '沒人猜中';
+        : v.game?.guesses.at(-1)?.timeout ? '時間到' : '沒人猜中';
   const keys = v.rules.comparisonKeys;
   const summary = a?.summary ? excerpt(a.summary) : '';
   const guesses = v.game?.guesses ?? [];

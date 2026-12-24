@@ -91,12 +91,26 @@ describe('對局', () => {
     R.guess(room, host, wrong, T);
     expect(() => R.guess(room, host, wrong, T)).toThrow('猜過了');
   });
-  it('時間到自動結算', () => {
-    const { room } = lobby('solo', ['房主']);
+  it('超時扣一次機會、重新倒數，用完就結算', () => {
+    const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);
-    expect(R.expire(room, T + 299_999)).toBe(false);
-    expect(R.expire(room, T + 300_000)).toBe(true);
+    expect(R.expire(room, T + 59_999)).toBe(false);
+    expect(R.expire(room, T + 60_000)).toBe(true);
+    expect(room.phase).toBe('active');
+    expect(R.viewFor(room, me, T + 60_000).game.guesses).toMatchObject([{ timeout: true, comparison: [] }]);
+    expect(R.viewFor(room, me, T + 60_000).round.remainingMs).toBe(60_000);
+    R.expire(room, T + 480_000);
+    expect(room.round.games[me]).toMatchObject({ status: 'lost' });
     expect(room.phase).toBe('finished');
+  });
+  it('每次作答各自倒數；超時後才送到的答案接在超時之後', () => {
+    const { room, ids: [host, guest] } = lobby();
+    R.startMatch(room, answer, T);
+    R.guess(room, host, wrong, T + 50_000);
+    expect(R.viewFor(room, host, T + 50_000).round.remainingMs).toBe(60_000);
+    R.guess(room, guest, answer, T + 70_000);
+    expect(room.round.games[guest].guesses.map(g => !!g.timeout)).toEqual([true, false]);
+    expect(room.round.games[host].guesses).toHaveLength(1);
   });
   it('先到目標分數的人獲勝，記分板留下每一題', () => {
     const { room, ids: [host, guest] } = lobby();
@@ -105,7 +119,7 @@ describe('對局', () => {
     R.guess(room, host, answer, T);
     expect(room.phase).toBe('round_result');
     R.startRound(room, other, T);
-    R.expire(room, T + 300_000);
+    R.expire(room, T + 10_000_000);
     expect(room.phase).toBe('round_result');
     R.startRound(room, other, T);
     R.guess(room, host, other, T);
@@ -158,7 +172,7 @@ describe('猜中後繼續猜', () => {
     R.startMatch(room, answer, T);
     R.guess(room, b, answer, T);
     R.guess(room, a, answer, T);
-    R.expire(room, T + 300_000);
+    R.expire(room, T + 10_000_000);
     expect(room.phase).toBe('round_result');
     // 3 人：先猜中 3、第二 2，兩人都是第一次就中各加 12
     expect([room.scores[a], room.scores[b], room.scores[c]]).toEqual([14, 15, 0]);
@@ -170,7 +184,7 @@ describe('猜中後繼續猜', () => {
     R.startMatch(room, answer, T);
     R.guess(room, b, answer, T);
     R.guess(room, a, answer, T);
-    R.expire(room, T + 300_000);
+    R.expire(room, T + 10_000_000);
     expect(room.phase).toBe('finished');
     expect(room.matchWinnerIds).toEqual([b]);
   });
@@ -186,7 +200,7 @@ describe('看大家怎麼猜', () => {
     expect(R.viewFor(room, c, T).everyone).toBeNull();
     const seen = R.viewFor(room, b, T).everyone;
     expect(seen[a].map(g => g.visualNovelId)).toEqual(['v2']);
-    R.expire(room, T + 300_000);
+    R.expire(room, T + 10_000_000);
     expect(R.viewFor(room, c, T).everyone[b].map(g => g.visualNovelId)).toEqual(['v1']);
   });
 });

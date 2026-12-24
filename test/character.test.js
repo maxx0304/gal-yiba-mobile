@@ -33,7 +33,7 @@ describe('角色資料', () => {
     expect(r.developer.status).toBe('exact');
     const g = characterGuess(c, answer, 1, CHAR_KEYS);
     expect(g.titleStatus).toBe('partial');
-    expect(clueFor('age', [g]).yes[0]).toBe('18 歲 – 19 歲');
+    expect(clueFor('age', [g]).yes[0]).toBe('17 歲 – 19 歲');
     expect(clueFor('traits', [g]).yes).toContain('巫女');
   });
 });
