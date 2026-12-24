@@ -2,7 +2,7 @@ import { platformsOf } from '../js/vndb.js';
 import { describe, expect, it } from 'vitest';
 import { matchSubject, summaryOf } from '../js/bangumi.js';
 import {
-  summarizeReleases, hairColors, toVisualNovel, poolFilters, pickAnswerId, indexEntry, searchIndex, api, safeImage,
+  summarizeReleases, hairColors, toVisualNovel, poolFilters, pickAnswerId, indexEntry, searchIndex, seriesKeys, api, safeImage,
 } from '../js/vndb.js';
 
 const release = (patch, rtype = 'complete') => ({ official: true, vns: [{ id: 'v1', rtype }], producers: [], has_ero: false, minage: 0, released: '2004-04-28', ...patch });
@@ -94,3 +94,21 @@ describe('平台', () => {
   });
 });
 
+
+describe('同系列', () => {
+  const rel = (id, relation) => ({ id, relation, relation_official: true });
+  const same = (a, b) => a.some(k => b.includes(k));
+  const toki = seriesKeys('v20431', [rel('v562', 'preq')]);
+  const uta = seriesKeys('v562', [rel('v20431', 'seq'), rel('v3144', 'ser'), rel('v10557', 'set')]);
+  const subahibi = seriesKeys('v3144', [rel('v562', 'ser')]);
+  const himawari = seriesKeys('v10557', [rel('v562', 'set')]);
+  it('前作續作、直接標同系列的算', () => {
+    expect(same(toki, uta)).toBe(true);
+    expect(same(uta, subahibi)).toBe(true);
+  });
+  it('舞台相同、或隔一層的「同系列」不算', () => {
+    expect(same(uta, himawari)).toBe(false);
+    expect(same(toki, subahibi)).toBe(false);
+    expect(same(toki, himawari)).toBe(false);
+  });
+});

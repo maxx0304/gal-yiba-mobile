@@ -1,5 +1,5 @@
 // 猜角色：角色資料（VNDB）與比較。玩法參考 kennylimz/anime-character-guessr，欄位換成視覺小說的。
-import { post, cached, safeImage, chineseTitle, staffOf } from './vndb.js';
+import { post, cached, safeImage, chineseTitle, staffOf, seriesKeys } from './vndb.js';
 import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
@@ -45,8 +45,6 @@ function openWorks(c) {
   return [...map.values()];
 }
 
-// 同系列：VNDB 的官方關聯（續作、外傳、FD 等）；「共用角色」不算
-const relatedIds = list => (list ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id);
 
 // relations: { 作品編號: 同系列的作品編號 }
 export function toCharacter(c, va = [], relations = {}, genre = null, appears = [], staff = []) {
@@ -143,7 +141,7 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
   if (ids.length) {
     const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'staff.name,staff.original,staff.lang,staff.role,va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
     vns = r.results;
-    relations = Object.fromEntries(r.results.map(v => [v.id, relatedIds(v.relations)]));
+    relations = Object.fromEntries(r.results.map(v => [v.id, seriesKeys(v.id, v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
   }
   const titles = openWorks(c).flatMap(v => [v.title, v.alttitle, ...(v.titles ?? []).map(t => t.title)]).filter(Boolean);

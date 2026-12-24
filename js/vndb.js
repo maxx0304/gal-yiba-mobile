@@ -368,6 +368,15 @@ export function staffOf(staff = []) {
 }
 const orNull = list => (list.length ? list : null);
 
+// 同系列的判定鍵（兩部作品的鍵有交集就算）。續作、前作、外傳、本篇、FD、原作、不同版本可以接力；
+// VNDB 的「同系列」只算直接標在這兩部之間的；「舞台相同」「共用角色」不算
+const CHAIN = new Set(['seq', 'preq', 'side', 'par', 'fan', 'orig', 'alt']);
+export function seriesKeys(id, relations = []) {
+  const official = relations.filter(r => r.relation_official);
+  return [id, ...official.filter(r => CHAIN.has(r.relation)).map(r => r.id),
+    ...official.filter(r => r.relation === 'ser').map(r => [id, r.id].sort().join('+'))];
+}
+
 export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) {
   const nameZh = chineseTitle(vn) || (bangumi?.nameZh ? toTraditional(bangumi.nameZh) : null);
   const tagDetails = (vn.tags ?? []).map(t => ({
@@ -401,7 +410,7 @@ export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) 
     tags: selectImportantTags(tagDetails, [], 0).map(t => t.name),
     tagDetails,
     allTags: workTags(tagDetails, bangumi?.tags),
-    seriesIds: unique([vn.id, ...(vn.relations ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id)]),
+    seriesIds: unique(seriesKeys(vn.id, vn.relations)),
     developerFamilyIds: orNull(family),
     provenance: {},
     // 只供畫面顯示
@@ -419,7 +428,7 @@ export const cleanDescription = text => (text || '')
   .replace(/\n{3,}/g, '\n\n').trim();
 
 // 查過的作品存在手機上一週，少打 API（VNDB 每個 IP 5 分鐘 200 次，同一個 Wi-Fi 共用）
-const STORE = 'vn-cache10', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
+const STORE = 'vn-cache11', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
 const readStore = () => { try { return JSON.parse(globalThis.localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 function remember(id, vn) {
   try {
