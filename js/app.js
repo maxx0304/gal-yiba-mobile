@@ -5,6 +5,7 @@ import { hostPeer, joinPeer, newCode } from './net.js';
 import { pickAnswerId, fetchVisualNovel } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
+import { clubBadge } from './club.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
 import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, TIERS, formatValue } from './ui.js';
@@ -107,7 +108,7 @@ function home(error) {
       h('p.or', '朋友開好房間了？掃他的 QR code，或輸入房間碼'), joinForm]);
   screenName = '';
   screen('home', [
-    h('header.hero', h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'),
+    h('header.hero', clubBadge(), h('h1', '旮一把'), h('p', '一群人猜同一部視覺小說，看誰先猜中'),
       h('div.sample', { 'aria-hidden': 'true' },
         h('span.exact', '開發商 ✓'), h('span.partial', '2009 ↑'), h('span.miss', '奇幻'))),
     error ? h('p.alert', { role: 'alert' }, error) : null,

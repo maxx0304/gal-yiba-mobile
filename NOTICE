@@ -71,3 +71,8 @@ Design and rule references (no source code or assets copied):
   Hallmark, MIT
     https://github.com/nutlope/hallmark
     Colour palette and corner radius (Cobalt theme).
+
+Club branding (not covered by the MIT License):
+  assets/club-logo.jpg is the logo of the GALGAME 同好會 and belongs to the club.
+  Social icon paths in js/club.js are from Simple Icons (CC0 1.0).
+  The X, Threads and Facebook names and marks belong to their owners.
