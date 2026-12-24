@@ -13,14 +13,22 @@
   --font:system-ui,"PingFang TC","Noto Sans TC",sans-serif; --font-code:ui-monospace,monospace;
   color-scheme:light dark;
 }
+/* 深色：裝置是深色且沒指定淺色，或使用者指定深色（兩處數值要一致） */
 @media (prefers-color-scheme:dark) {
-  :root { --bg:oklch(18% 0.022 262); --surface:oklch(23% 0.026 262); --ink:oklch(93% 0.01 250); --muted:oklch(72% 0.022 256);
+  :root:not([data-theme=light]) { --bg:oklch(18% 0.022 262); --surface:oklch(23% 0.026 262); --ink:oklch(93% 0.01 250); --muted:oklch(72% 0.022 256);
     --line:oklch(34% 0.03 262); --soft:oklch(28% 0.028 262);
     --accent:oklch(72% 0.14 255); --accent-ink:oklch(18% 0.03 262); --accent-edge:oklch(52% 0.16 260); --accent-wash:oklch(31% 0.07 258);
     --exact:oklch(36% 0.07 155); --exact-ink:oklch(93% 0.06 155); --exact-dot:oklch(74% 0.14 155);
     --partial:oklch(40% 0.075 85); --partial-ink:oklch(93% 0.09 90); --partial-dot:oklch(80% 0.14 85);
     --miss:oklch(29% 0.022 262); --miss-ink:oklch(78% 0.018 256); --miss-dot:oklch(48% 0.025 260); }
 }
+:root[data-theme=dark] { --bg:oklch(18% 0.022 262); --surface:oklch(23% 0.026 262); --ink:oklch(93% 0.01 250); --muted:oklch(72% 0.022 256);
+    --line:oklch(34% 0.03 262); --soft:oklch(28% 0.028 262);
+    --accent:oklch(72% 0.14 255); --accent-ink:oklch(18% 0.03 262); --accent-edge:oklch(52% 0.16 260); --accent-wash:oklch(31% 0.07 258);
+    --exact:oklch(36% 0.07 155); --exact-ink:oklch(93% 0.06 155); --exact-dot:oklch(74% 0.14 155);
+    --partial:oklch(40% 0.075 85); --partial-ink:oklch(93% 0.09 90); --partial-dot:oklch(80% 0.14 85);
+    --miss:oklch(29% 0.022 262); --miss-ink:oklch(78% 0.018 256); --miss-dot:oklch(48% 0.025 260); color-scheme:dark; }
+:root[data-theme=light] { color-scheme:light; }
 html, body { overflow-x:clip; }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; scroll-behavior:auto !important; } button:active:not(:disabled) { transform:none !important; } }
 * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
@@ -55,7 +63,8 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 
 /* 首頁 */
 .hero { text-align:center; padding:28px 0 6px; }
-.foot { margin-top:auto; }
+.foot { margin-top:auto; display:flex; flex-direction:column; align-items:center; }
+.link.theme { align-self:center; font-size:.85rem; }
 .foot .credit { padding-top:0; }
 .club { display:flex; justify-content:center; align-items:center; gap:4px; }
 .club img { border-radius:50%; display:block; }

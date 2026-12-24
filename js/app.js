@@ -6,6 +6,7 @@ import { pickAnswerId, fetchVisualNovel, searchDevelopers } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
 import { clubBadge } from './club.js';
+import { themeButton } from './theme.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
 import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
@@ -78,6 +79,7 @@ function howTo() {
         h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
         h('li', '沒猜中但猜到同系列作品（猜角色是同作品的角色）：1 分')),
       h('p', '每次作答各自倒數（房主可設定秒數），時間到扣一次機會、重新倒數。'),
+      themeButton(),
       h('p', '房主的手機就是伺服器，螢幕要一直開著。'),
       credit(),
     ],
@@ -116,7 +118,7 @@ function home(error) {
     friends,
     invite ? null : button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'link center' }),
     button('怎麼玩？', howTo, { class: 'link center' }),
-    h('footer.foot', clubBadge(), credit()),
+    h('footer.foot', themeButton(), clubBadge(), credit()),
   ]);
 }
 
