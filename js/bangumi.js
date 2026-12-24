@@ -1,0 +1,61 @@
+// Bangumi API（api.bgm.tv）：補上 Bangumi 評分、票數、中文名與中文簡介。查不到就留空。
+// 用舊版搜尋端點：v0 搜尋在未登入時會濾掉大量成人向條目。
+const API = 'https://api.bgm.tv/search/subject/';
+
+export const bgm = { fetch: (...args) => globalThis.fetch(...args) };
+
+const normalize = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, '');
+
+async function search(keyword) {
+  try {
+    const res = await bgm.fetch(`${API}${encodeURIComponent(keyword.replace(/[/?#%]/g, ' '))}?type=4&responseGroup=large&max_results=20`,
+      { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    return (await res.json()).list || [];
+  } catch {
+    return [];
+  }
+}
+
+export const decode = s => String(s ?? '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+export function matchSubject(name, aliases, year, list) {
+  const want = normalize(name);
+  const known = new Set(aliases.map(normalize).filter(Boolean));
+  const distance = x => (year && /^\d{4}/.test(x.air_date ?? '') ? Math.abs(Number(x.air_date.slice(0, 4)) - year) : 50);
+  const votes = x => x.rating?.total ?? 0;
+  const best = found => found.sort((a, b) => distance(a) - distance(b) || votes(b) - votes(a))[0];
+  const exact = list.filter(x => normalize(decode(x.name)) === want);
+  if (exact.length) return best(exact);
+  const alias = list.filter(x => known.has(normalize(decode(x.name))) || (x.name_cn && known.has(normalize(decode(x.name_cn)))));
+  if (alias.length) return best(alias);
+  // 「主標題＋副標題」的條目，要求發售年份相近
+  const prefixed = list.filter(x => want.length >= 4 && normalize(x.name).startsWith(want) && distance(x) <= 1);
+  return best(prefixed) ?? null;
+}
+
+const isJapanese = line => (line.match(/[\u3041-\u30fa]/g) || []).length > line.length * 0.05;
+
+// 有些條目同一欄先放中文、再附日文原文，逐行挑出中文段落
+export function summaryOf(text) {
+  const summary = decode(text).replace(/\[mask\][\s\S]*?(\[\/mask\]|$)/gi, '').replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, '')
+    .replace(/\r/g, '').split('\n').filter(line => !isJapanese(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return summary.length >= 30 && /[\u4e00-\u9fff]/.test(summary) ? summary : null;
+}
+
+export async function bangumiInfo(name, aliases = [], year = null) {
+  let match = matchSubject(name, aliases, year, await search(name));
+  const loose = name.replace(/[\p{P}\p{S}]+/gu, ' ').trim();
+  if (!match && loose && loose !== name) match = matchSubject(name, aliases, year, await search(loose));
+  if (!match) return null;
+  return {
+    rating: match.rating?.total ? match.rating.score : null,
+    votes: match.rating?.total || null,
+    nameZh: decode(match.name_cn) || null,
+    summary: summaryOf(match.summary),
+  };
+}
+
+// 中文譯名反查日文原名
+export const bangumiNames = async keyword => (await search(keyword)).map(x => decode(x.name));
