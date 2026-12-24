@@ -2,7 +2,7 @@
 import { toTraditional } from './zh.js';
 
 export const LABELS = {
-  developer: '開發商', publisher: '發行商', scenarioWriter: '劇本家', heroineHairColor: '女主髮色',
+  developer: '開發商', publisher: '發行商', scenarioWriter: '劇本家', artist: '繪師', heroineHairColor: '女主髮色',
   releaseYear: '發售年份', playtime: '遊戲長度', vndbRating: 'VNDB 評分', bangumiRating: 'Bangumi 評分',
   vndbVoteCount: 'VNDB 人氣', bangumiVoteCount: 'Bangumi 人氣', animeAdaptation: '動畫化',
   ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '標籤',

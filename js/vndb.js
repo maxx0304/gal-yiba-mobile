@@ -360,6 +360,12 @@ const staffName = s => {
   return s.lang === 'ja' && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(name) ? name.replace(/\s+/g, '') : name;
 };
 const unique = list => [...new Set(list.filter(Boolean))];
+// 劇本家、繪師（原畫；沒列原畫的看角色設計）
+export function staffOf(staff = []) {
+  const by = role => unique(staff.filter(s => s.role === role).map(staffName));
+  const art = by('art');
+  return { scenarioWriter: by('scenario'), artist: art.length ? art : by('chardesign') };
+}
 const orNull = list => (list.length ? list : null);
 
 export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) {
@@ -378,7 +384,8 @@ export function toVisualNovel(vn, { release, anime, hair, bangumi, cast = [] }) 
     aliases: unique([vn.alttitle, ...(vn.titles ?? []).map(t => t.title), ...(vn.aliases ?? [])]).filter(t => t !== vn.title),
     developer: orNull(unique((vn.developers ?? []).map(d => d.name))),
     publisher: release ? orNull(release.publishers) : null,
-    scenarioWriter: orNull(unique((vn.staff ?? []).filter(s => s.role === 'scenario').map(staffName))),
+    scenarioWriter: orNull(staffOf(vn.staff).scenarioWriter),
+    artist: orNull(staffOf(vn.staff).artist),
     heroineHairColor: hair?.length ? hair : null,
     releaseYear: year,
     playtime: PLAYTIME[(vn.length ?? 0) - 1] ?? null,
@@ -412,7 +419,7 @@ export const cleanDescription = text => (text || '')
   .replace(/\n{3,}/g, '\n\n').trim();
 
 // 查過的作品存在手機上一週，少打 API（VNDB 每個 IP 5 分鐘 200 次，同一個 Wi-Fi 共用）
-const STORE = 'vn-cache9', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
+const STORE = 'vn-cache10', STORE_MAX = 120, STORE_MS = 7 * 86400_000;
 const readStore = () => { try { return JSON.parse(globalThis.localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 function remember(id, vn) {
   try {

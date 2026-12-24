@@ -154,7 +154,7 @@ try {
   await shot(a, '05-cards', true);
   await tap(a, '線索整理');
   await a.locator('.board .val.exact, .board .val.partial').first().waitFor();
-  check(await a.locator('.board dt').count() === 7, '線索板和猜測卡同樣的 7 列');
+  check(await a.locator('.board dt').count() === 9, '線索板和猜測卡同樣的 9 列');
   check(await a.locator('.board dd[data-key="tags"] .val').count() >= 4, '線索板列出猜過的全部標籤');
   await shot(a, '06-board', true);
   await tap(a, '猜測紀錄');

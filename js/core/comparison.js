@@ -15,6 +15,7 @@ const numericKeys = /* @__PURE__ */ new Set([
 const setKeys = /* @__PURE__ */ new Set([
   "publisher",
   "scenarioWriter",
+  "artist",
   "heroineHairColor",
   "platforms",
   "languages",

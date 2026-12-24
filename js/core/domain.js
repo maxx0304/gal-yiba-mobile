@@ -2,6 +2,7 @@ const comparisonKeys = [
   "developer",
   "publisher",
   "scenarioWriter",
+  "artist",
   "heroineHairColor",
   "releaseYear",
   "playtime",

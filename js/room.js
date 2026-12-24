@@ -22,7 +22,9 @@ export const AFTER_HIT = ['continue', 'end'];
 // 猜作品或猜角色
 export const SUBJECTS = ['work', 'char'];
 // 不比人氣票數（看評分就夠了）；票數仍用來排難度
-export const WORK_KEYS = defaultComparisonKeys.filter(k => !k.endsWith('VoteCount'));
+// 原作預設不比劇本家、繪師；這裡加上，排在開發商後面
+export const WORK_KEYS = defaultComparisonKeys.filter(k => !k.endsWith('VoteCount'))
+  .flatMap(k => (k === 'developer' ? [k, 'scenarioWriter', 'artist'] : [k]));
 
 const clone = value => structuredClone(value);
 

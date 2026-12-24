@@ -1,5 +1,5 @@
 // 猜角色：角色資料（VNDB）與比較。玩法參考 kennylimz/anime-character-guessr，欄位換成視覺小說的。
-import { post, cached, safeImage, chineseTitle } from './vndb.js';
+import { post, cached, safeImage, chineseTitle, staffOf } from './vndb.js';
 import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
@@ -11,7 +11,7 @@ const traitWord = name => TRAIT_WORDS[name] ?? (TRAIT_ZH[name] && toTraditional(
 
 export const CHAR_KEYS = [
   'sex', 'role', 'hair', 'eyes', 'appearances', 'debutYear', 'latestYear',
-  'topRating', 'developer', 'genre', 'traits',
+  'topRating', 'developer', 'scenarioWriter', 'artist', 'genre', 'traits',
 ];
 // 數值差在這個範圍內算接近
 export const CHAR_NEAR = { appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
@@ -49,7 +49,7 @@ function openWorks(c) {
 const relatedIds = list => (list ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id);
 
 // relations: { 作品編號: 同系列的作品編號 }
-export function toCharacter(c, va = [], relations = {}, genre = null, appears = []) {
+export function toCharacter(c, va = [], relations = {}, genre = null, appears = [], staff = []) {
   const works = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0));
   const traits = (c.traits ?? []).filter(t => t.spoiler === 0 && !t.sexual && !t.lie);
   const group = (name, words) => unique(traits.filter(t => t.group_name === name).map(t => words[t.name]));
@@ -79,6 +79,9 @@ export function toCharacter(c, va = [], relations = {}, genre = null, appears = 
     topRating: ratings.length ? Math.max(...ratings) / 10 : null,
     // 開發商只列代表作（最多人評分的那部）的，不把移植版、外傳的公司全列出來
     developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
+    // 劇本家、繪師也是代表作的
+    scenarioWriter: orNull(staffOf(staff).scenarioWriter),
+    artist: orNull(staffOf(staff).artist),
     // 代表作的性質（劇情作、奇幻…），跟猜作品的標籤同一套
     genre: genre?.length ? genre : null,
     appears: appears.map(a => ({ id: a.id, title: toTraditional(a.title) })),
@@ -138,7 +141,7 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
   let va = [];
   let relations = {};
   if (ids.length) {
-    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
+    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'staff.name,staff.original,staff.lang,staff.role,va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
     vns = r.results;
     relations = Object.fromEntries(r.results.map(v => [v.id, relatedIds(v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
@@ -149,7 +152,7 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
     open.length ? within(genreOf(open, vns), genreTags(open, vns)) : null,
     within(bangumiAppearances((c.original || c.name).replace(/\s+/g, ''), titles), []),
   ]);
-  return toCharacter(c, va, relations, genre, appears);
+  return toCharacter(c, va, relations, genre, appears, vns.find(v => v.id === open[0]?.id)?.staff);
 });
 
 // 「搜作品」點一部作品後列出它的角色

@@ -97,7 +97,7 @@ export function clueBoard(keys, guesses, title) {
 
 // 一次猜測一張卡：左邊項目名、右邊彩色小標籤。清單型的項目逐個上色，中了哪幾個一眼看得出來
 const ROWS = [
-  ['開發商', ['developer']], ['發行商', ['publisher']], ['劇本家', ['scenarioWriter']], ['發售年份', ['releaseYear']],
+  ['開發商', ['developer']], ['發行商', ['publisher']], ['劇本家', ['scenarioWriter']], ['繪師', ['artist']], ['發售年份', ['releaseYear']],
   ['評分', ['vndbRating', 'bangumiRating']],
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
