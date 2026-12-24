@@ -73,9 +73,10 @@ export const castRow = cast => (cast?.length
 
 
 // 線索板：同樣的版面，整理所有猜測後「目前知道什麼」
-export function clueBoard(keys, guesses) {
+// title：寬螢幕並排時，線索板要有和猜測卡一樣高的頭，兩邊的列才對得齊
+export function clueBoard(keys, guesses, title) {
   // 分列、順序、名稱都和猜測卡片一樣
-  return h('article.guess.board', h('dl.facts', ROWS.map(([label, rowKeys]) => {
+  return h('article.guess.board', title ? h('header', h('div', h('b', title), h('small', `猜過 ${guesses.length} 次`))) : null, h('dl.facts', ROWS.map(([label, rowKeys]) => {
     const present = rowKeys.filter(k => keys.includes(k));
     if (!present.length) return null;
     return [h('dt', label), h('dd', { 'data-key': present[0] }, present.flatMap(key => {

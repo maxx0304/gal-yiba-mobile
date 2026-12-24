@@ -4,7 +4,7 @@ import { voteTierThresholds } from './core/comparison.js';
 import { formatValue } from './format.js';
 
 const PLAYTIME = ['very_short', 'short', 'medium', 'long', 'very_long'];
-const NUMERIC = { appearances: { near: 2, step: 1, digits: 0 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.3, step: 0.01, digits: 2 }, releaseYear: { near: 2, step: 1, digits: 0 }, vndbRating: { near: 0.3, step: 0.01, digits: 2 }, bangumiRating: { near: 0.3, step: 0.1, digits: 1 } };
+const NUMERIC = { appearances: { near: 2, step: 1, digits: 0, min: 1 }, debutYear: { near: 2, step: 1, digits: 0 }, latestYear: { near: 2, step: 1, digits: 0 }, topRating: { near: 0.3, step: 0.01, digits: 2 }, releaseYear: { near: 2, step: 1, digits: 0 }, vndbRating: { near: 0.3, step: 0.01, digits: 2 }, bangumiRating: { near: 0.3, step: 0.1, digits: 1 } };
 const SETS = new Set(['developer', 'publisher', 'scenarioWriter', 'heroineHairColor', 'platforms', 'languages', 'tags', 'hair', 'eyes', 'traits']);
 const VOTES = new Set(['vndbVoteCount', 'bangumiVoteCount']);
 
@@ -19,14 +19,14 @@ const known = (state, ...yes) => ({ state, yes, no: [] });
 // 每猜一次就收窄範圍：答案比猜的高，猜的值就是下限；比較低就是上限。
 // 黃色（接近）的猜測再把另一端限制在接近的距離內。例：答案 2000，猜 2003 →「2003 以下」，再猜 1998 →「1998 – 2000」
 function numeric(key, list) {
-  const { near, digits } = NUMERIC[key];
+  const { near, digits, min = -Infinity } = NUMERIC[key];
   const round = n => Number(n.toFixed(digits));
   let lo = -Infinity, hi = Infinity;
   for (const r of list) {
     const v = r.guessValue;
     if (r.status === 'exact') return known('solved', formatValue(key, v));
     if (r.direction === 'higher') { lo = Math.max(lo, v); if (r.status === 'partial') hi = Math.min(hi, round(v + near)); }
-    if (r.direction === 'lower') { hi = Math.min(hi, v); if (r.status === 'partial') lo = Math.max(lo, round(v - near)); }
+    if (r.direction === 'lower') { hi = Math.min(hi, v); if (r.status === 'partial') lo = Math.max(lo, min, round(v - near)); }
   }
   if (lo === -Infinity && hi === Infinity) return none;
   const show = n => formatValue(key, n);

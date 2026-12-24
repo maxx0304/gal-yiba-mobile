@@ -30,8 +30,8 @@ const root = document.getElementById('app');
 const wide = window.matchMedia('(min-width: 840px)');
 const panes = (main, side) => h('div.panes', h('div.pane', main), h('aside.pane', side));
 // 主要動作固定在下方拇指容易按到的位置
-// pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）
-function screen(name, body, actions = [], pinned = null) {
+// pinned 是重畫時要留在原位的元素（移出畫面會讓輸入框失焦、鍵盤收起）。side 是寬螢幕右邊整欄的內容
+function screen(name, body, actions = [], pinned = null, side = null) {
   const same = name === screenName;
   const y = pendingSwap ? 0 : window.scrollY;
   const opened = same ? [...root.querySelectorAll('details[open][data-id]')].map(d => d.dataset.id) : [];
@@ -42,7 +42,7 @@ function screen(name, body, actions = [], pinned = null) {
   const swap = () => {
     for (const el of [...root.children]) if (el !== pinned) el.remove();
     if (pinned && pinned.parentNode !== root) root.append(pinned);
-    root.append(h('main', body), ...(foot.length ? [h('footer.dock', foot)] : []));
+    root.append(h('main', body), ...(side ? [h('aside.side', side)] : []), ...(foot.length ? [h('footer.dock', foot)] : []));
     for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
     root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
     window.scrollTo(0, same ? y : 0);
@@ -496,10 +496,10 @@ function spectate(v, people) {
         { class: watching === p.id ? 'on' : '', 'aria-pressed': String(watching === p.id) }))),
       wide.matches ? null : choices([['guess', '猜測紀錄'], ['board', '線索整理']], watchTab, x => { watchTab = x; redraw(); })),
     !list.length ? h('p.lead', `${person.name} 還沒猜。`)
-      : wide.matches ? panes([...list].reverse().map(g => guessCard(g)), [h('h3', '線索整理'), clueBoard(v.rules.comparisonKeys, list)])
-      : watchTab === 'board' ? clueBoard(v.rules.comparisonKeys, list)
+      : watchTab === 'board' && !wide.matches ? clueBoard(v.rules.comparisonKeys, list)
         : [...list].reverse().map(g => guessCard(g)),
-  ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : []);
+  ], people.length > 1 ? h('div.pager', button('‹ 上一位', () => step(-1)), button('下一位 ›', () => step(1))) : [],
+  null, wide.matches ? clueBoard(v.rules.comparisonKeys, list, `${person.name} 的線索整理`) : null);
 }
 
 // 對局畫面上方固定區：倒數、猜題輸入列、分頁
@@ -569,19 +569,18 @@ function playing(v) {
   fixed.head.replaceChildren(header);
   fixed.tabs.replaceChildren(...(wide.matches ? [] : [choices([['guess', '猜測紀錄'], ['board', '線索整理']], tab, x => { tab = x; screenName = ''; redraw(); })]));
   const records = [start, [...guesses].reverse().map(g => guessCard(g))];
-  const board = () => clueBoard(v.rules.comparisonKeys, guesses);
+  const board = title => clueBoard(v.rules.comparisonKeys, guesses, title);
   fixed.bar.el.hidden = !mine;
   fixed.bar.update(!!v.pending);
 
   screen(`playing:${v.round.number}`, [
     ctx.error ? h('p.alert', ctx.error) : null,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
-    wide.matches ? panes(records, [h('h3', '線索整理'), board()])
-      : tab === 'board' ? [guesses.length ? null : start, board()] : records,
+    !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
   ], mine ? [] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
-  ], fixed.el);
+  ], fixed.el, wide.matches ? board('線索整理') : null);
 }
 
 // ── 結算 ──
