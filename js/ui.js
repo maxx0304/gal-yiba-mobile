@@ -75,8 +75,9 @@ export const castRow = cast => (cast?.length
 // 線索板：同樣的版面，整理所有猜測後「目前知道什麼」
 // title：寬螢幕並排時，線索板要有和猜測卡一樣高的頭，兩邊的列才對得齊
 export function clueBoard(keys, guesses, title) {
-  // 分列、順序、名稱都和猜測卡片一樣
-  return h('article.guess.board', title ? h('header', h('div', h('b', title), h('small', `猜過 ${guesses.length} 次`))) : null, h('dl.facts', ROWS.map(([label, rowKeys]) => {
+  // 分列、順序、名稱都和猜測卡片一樣；猜中過同系列就放在最上面
+  const hits = [...new Set(guesses.filter(g => g.titleStatus === 'partial').flatMap(relatedTitles))];
+  return h('article.guess.board', title ? h('header', h('div', h('b', title), h('small', `猜過 ${guesses.length} 次`))) : null, h('dl.facts', hits.length ? [h('dt', '同系列'), h('dd', hits.map(t => h('span.val.partial', `《${t}》`)))] : null, ROWS.map(([label, rowKeys]) => {
     const present = rowKeys.filter(k => keys.includes(k));
     if (!present.length) return null;
     return [h('dt', label), h('dd', { 'data-key': present[0] }, present.flatMap(key => {
@@ -101,6 +102,7 @@ const ROWS = [
   ['類型', ['playtime', 'ageRating', 'animeAdaptation']], ['平台', ['platforms']], ['語言', ['languages']],
   ['女主髮色', ['heroineHairColor']], ['標籤', ['tags']],
   // 猜角色
+  ['作品性質', ['genre']],
   ['性別身分', ['sex', 'role']], ['髮色', ['hair']], ['瞳色', ['eyes']], 
   ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], 
   ['標籤', ['traits']],
@@ -136,13 +138,19 @@ export function chips(r) {
   return [chip(r.status, text, mark, `${name}：${text}，${verdictText(r)}`)];
 }
 
+const seriesWord = g => (g.kind === 'char' && g.sameWork ? '同作品' : '同系列');
+// 猜作品時「同系列」指的就是猜的這部；猜角色列出是哪幾部
+const relatedTitles = g => (g.kind === 'char' ? g.related ?? [] : [g.displayTitle]);
+export const seriesText = g => `與答案${seriesWord(g)}${relatedTitles(g).map(t => `《${t}》`).join('')}`;
+
 export function guessCard(g) {
   if (g.timeout) return h('article.guess.timeout', h('header', h('div', h('b', '超時，扣一次'), h('small', `第 ${g.guessNumber} 次`))));
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',
     h('header', cover(g.cover, g.displayTitle),
       h('div', h('b', g.displayTitle), h('small', `第 ${g.guessNumber} 次${g.work ? `，《${g.work}》` : ''}`)),
-      g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : g.kind === 'char' ? '同作品' : '同系列')),
+      g.titleStatus === 'miss' ? null : h('em', { class: g.titleStatus }, g.titleStatus === 'exact' ? '就是它' : seriesWord(g))),
+    g.titleStatus === 'partial' ? h('p.series', seriesText(g)) : null,
     castRow(g.cast),
     h('dl.facts', ROWS.map(([label, keys]) => {
       const present = keys.filter(k => byKey.has(k));

@@ -10,7 +10,7 @@ import { themeButton } from './theme.js';
 import { homeCharacter } from './mascot.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, seriesText, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -112,7 +112,7 @@ function howTo() {
       h('ul.points',
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
         h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
-        h('li', '沒猜中但猜到同系列作品（猜角色是同作品的角色）：1 分')),
+        h('li', '沒猜中但猜到同系列作品（猜角色是同作品或同系列的角色）：1 分')),
       h('p', '每次作答各自倒數（房主可設定秒數），時間到扣一次機會、重新倒數。'),
       themeButton(),
       h('p', '房主的手機就是伺服器，螢幕要一直開著。'),
@@ -576,6 +576,7 @@ function playing(v) {
   const fresh = `${v.code}:${v.round.number}:${guesses.length}`;
   if (fresh !== seenGuess) {
     if (seenGuess.startsWith(`${v.code}:${v.round.number}:`) && guesses.at(-1)?.timeout) toast('時間到，扣一次機會');
+    else if (seenGuess.startsWith(`${v.code}:${v.round.number}:`) && guesses.at(-1)?.titleStatus === 'partial') toast(seriesText(guesses.at(-1)));
     seenGuess = fresh; tab = 'guess'; screenName = '';
   }
 
@@ -602,7 +603,7 @@ function playing(v) {
 function myGain(v) {
   const g = v.history.at(-1)?.number === v.round.number ? v.history.at(-1).gains[v.you] : null;
   if (!g) return '你這題 0 分';
-  const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && (v.rules.subject === 'char' ? '猜到同作品角色 1' : '猜到同系列 1')].filter(Boolean);
+  const parts = [g.base && `猜中 ${g.base}`, g.big && `一次命中 ${g.big}`, g.quick && `猜得快 ${g.quick}`, g.series && (v.rules.subject === 'char' ? '猜到同系列角色 1' : '猜到同系列 1')].filter(Boolean);
   return `你這題 +${g.points}（${parts.join('、')}）`;
 }
 function standing(v) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as R from '../js/room.js';
-import { toCharacter, compareCharacter, characterGuess, CHAR_KEYS } from '../js/character.js';
+import { toCharacter, compareCharacter, characterGuess, mergeTags, CHAR_KEYS } from '../js/character.js';
 import { workTags } from '../js/styles.js';
 import { clueFor } from '../js/clues.js';
 import { demo } from './fixtures.js';
@@ -34,6 +34,28 @@ describe('角色資料', () => {
     expect(g.titleStatus).toBe('partial');
     expect(toCharacter(raw('c9', { age: null, height: null })).traits.join()).not.toMatch(/歲|cm/);
     expect(clueFor('traits', [g]).yes).toContain('巫女');
+  });
+});
+
+describe('同系列', () => {
+  const answer = toCharacter(raw('c1', { vns: [vn('v1')] }), [], { v1: ['v2'] });
+  const guessOf = (id, works, relations) => characterGuess(toCharacter(raw(id, { vns: works }), [], relations), answer, 1, CHAR_KEYS);
+  it('同一部作品：標出作品名稱', () => {
+    expect(guessOf('c2', [vn('v1'), vn('v9')])).toMatchObject({ titleStatus: 'partial', sameWork: true, related: ['v1'] });
+  });
+  it('沒有共同作品但在同一系列（續作、外傳）也算', () => {
+    expect(guessOf('c3', [vn('v2')], { v2: ['v1'] })).toMatchObject({ titleStatus: 'partial', sameWork: false, related: ['v2'] });
+    expect(guessOf('c4', [vn('v3')], { v3: ['v2'] })).toMatchObject({ titleStatus: 'partial', related: ['v3'] });
+  });
+  it('不相干的作品不算', () => expect(guessOf('c5', [vn('v7')], { v7: ['v8'] })).toMatchObject({ titleStatus: 'miss', related: [] }));
+});
+
+describe('作品性質', () => {
+  const tag = (id, rating, spoiler = 0) => ({ id, name: id, rating, spoiler, category: 'cont' });
+  it('合併出場作品的標籤，主角作品權重較高，劇透的不算', () => {
+    const works = [{ id: 'v1', role: 'side' }, { id: 'v2', role: 'primary' }];
+    const out = mergeTags(works, [{ id: 'v1', tags: [tag('g1', 3), tag('g9', 3, 2)] }, { id: 'v2', tags: [tag('g2', 2)] }]);
+    expect(out.map(t => t.id)).toEqual(['g2', 'g1']);
   });
 });
 

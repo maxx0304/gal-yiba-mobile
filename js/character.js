@@ -3,19 +3,22 @@ import { post, cached, safeImage, chineseTitle } from './vndb.js';
 import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
+import { workTags } from './styles.js';
+import { bangumiInfo } from './bangumi.js';
 
 // 特徵中譯：自己的小表優先（用詞順口），其餘用詞庫；兩邊都沒有的不顯示
 const traitWord = name => TRAIT_WORDS[name] ?? (TRAIT_ZH[name] && toTraditional(TRAIT_ZH[name]));
 
 export const CHAR_KEYS = [
   'sex', 'role', 'hair', 'eyes', 'appearances', 'debutYear', 'latestYear',
-  'topRating', 'developer', 'traits',
+  'topRating', 'developer', 'genre', 'traits',
 ];
 // 數值差在這個範圍內算接近
 export const CHAR_NEAR = { appearances: 2, debutYear: 2, latestYear: 2, topRating: 0.3 };
 const ROLES = ['main', 'primary', 'side', 'appears'];
 export const TOP_TAGS = 20;
-const RANKED = new Set(['tags', 'traits']);
+// 照重要度排好的清單只列前幾個
+const RANKED = { tags: TOP_TAGS, traits: TOP_TAGS, genre: 10 };
 // 角色特徵的重要度（VNDB 沒有給分數）：身分、個性最能認人，接著髮型、外形、服裝
 const GROUPS = ['Role', 'Personality', 'Hair', 'Body', 'Clothes', 'Items', 'Engages in', 'Subject of'];
 const groupRank = t => (GROUPS.indexOf(t.group_name) + 1 || GROUPS.length + 1);
@@ -42,7 +45,11 @@ function openWorks(c) {
   return [...map.values()];
 }
 
-export function toCharacter(c, va = []) {
+// 同系列：VNDB 的官方關聯（續作、外傳、FD 等）；「共用角色」不算
+const relatedIds = list => (list ?? []).filter(r => r.relation_official && r.relation !== 'char').map(r => r.id);
+
+// relations: { 作品編號: 同系列的作品編號 }
+export function toCharacter(c, va = [], relations = {}, genre = null) {
   const works = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0));
   const traits = (c.traits ?? []).filter(t => t.spoiler === 0 && !t.sexual && !t.lie);
   const group = (name, words) => unique(traits.filter(t => t.group_name === name).map(t => words[t.name]));
@@ -59,6 +66,8 @@ export function toCharacter(c, va = []) {
     originalTitle: c.name,
     cover: safeImage(c.image, 'url'),
     workIds: works.map(v => v.id),
+    workList: works.slice(0, 20).map(v => ({ id: v.id, title: workTitle(v), series: relations[v.id] ?? [] })),
+    seriesIds: unique(works.flatMap(v => [v.id, ...(relations[v.id] ?? [])])),
     works: works.slice(0, 6).map(workTitle),
     sex: SEX_WORD[c.sex?.[0]] ?? null,
     role: ROLE_WORD[role] ?? null,
@@ -70,23 +79,59 @@ export function toCharacter(c, va = []) {
     topRating: ratings.length ? Math.max(...ratings) / 10 : null,
     // 開發商只列代表作（最多人評分的那部）的，不把移植版、外傳的公司全列出來
     developer: orNull(unique((works[0]?.developers ?? []).map(d => d.name))),
+    // 代表作的性質（劇情作、奇幻…），跟猜作品的標籤同一套
+    genre: genre?.length ? genre : null,
     voice: va.map(x => x.original || x.name),
     // 聲優、年齡、身高也算標籤；沒有資料就不出現
     traits: orNull(unique([...va.map(x => x.original || x.name), c.age && `${c.age} 歲`, c.height && `${c.height} cm`, ...tags])),
   };
 }
 
+// 照 anime-character-guessr 的做法：角色出場的每部作品的標籤合在一起算，主角、主要角色的作品權重 3。
+// works 是角色的作品（代表作在最前面）；vns 是查回來的作品資料。Bangumi 只查代表作
+export function mergeTags(works, vns) {
+  const byWork = new Map(vns.map(v => [v.id, v.tags ?? []]));
+  const merged = new Map();
+  let total = 0;
+  for (const w of works) {
+    const weight = w.role === 'main' || w.role === 'primary' ? 3 : 1;
+    total += weight;
+    for (const t of byWork.get(w.id) ?? []) {
+      if (t.spoiler !== 0 || t.rating < 1.5) continue;
+      const m = merged.get(t.id) ?? { id: t.id, name: t.name, category: t.category, sum: 0 };
+      m.sum += t.rating * weight;
+      merged.set(t.id, m);
+    }
+  }
+  // 分數墊高到門檻以上，順序看加權後的份量
+  return [...merged.values()].map(t => ({ id: t.id, name: t.name, category: t.category, spoilerLevel: 0, score: 1.5 + t.sum / total }))
+    .sort((a, b) => b.score - a.score);
+}
+
+async function genreOf(works, vns) {
+  const work = works[0];
+  const year = Number(work.released?.slice(0, 4)) || null;
+  const names = [work.title, ...(work.titles ?? []).map(t => t.title)];
+  const bangumi = await bangumiInfo(work.alttitle || work.title, names, year).catch(() => null);
+  return workTags(mergeTags(works, vns), bangumi?.tags)?.map(t => toTraditional(t)) ?? null;
+}
+
 export const fetchCharacter = id => cached(`char:${id}`, async () => {
   if (!/^c\d+$/.test(id)) throw new Error('角色編號不正確');
   const c = (await post('character', { filters: byId(id), fields: DETAIL })).results[0];
   if (!c) throw new Error('VNDB 找不到這個角色');
-  const ids = openWorks(c).slice(0, 20).map(v => v.id);
+  const open = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0)).slice(0, 20);
+  const ids = open.map(v => v.id);
+  let genre = null;
   let va = [];
+  let relations = {};
   if (ids.length) {
-    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'va.character.id,va.staff.name,va.staff.original', results: 30 });
+    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
+    genre = await genreOf(open, r.results);
+    relations = Object.fromEntries(r.results.map(v => [v.id, relatedIds(v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
   }
-  return toCharacter(c, va);
+  return toCharacter(c, va, relations, genre);
 });
 
 // 「搜作品」點一部作品後列出它的角色
@@ -115,7 +160,7 @@ export function compareList(key, guess, answer) {
   const overlap = guess.filter(v => has.has(v));
   const exact = guess.length === answer.length && overlap.length === answer.length;
   // 標籤清單本身照重要度排：只列前 TOP_TAGS 個，後面的猜中才出現，順序不動。其他清單全部列出、中的排前面
-  const shown = RANKED.has(key) ? guess.filter((v, i) => i < TOP_TAGS || has.has(v)) : [...overlap, ...guess.filter(v => !has.has(v))];
+  const shown = RANKED[key] ? guess.filter((v, i) => i < RANKED[key] || has.has(v)) : [...overlap, ...guess.filter(v => !has.has(v))];
   return {
     key, status: exact ? 'exact' : overlap.length ? 'partial' : 'miss',
     overlap, guessValue: shown,
@@ -137,10 +182,18 @@ export const compareCharacter = (guess, answer, keys = CHAR_KEYS) => keys.map(k 
 // 一次猜測的紀錄（和猜作品同一種格式，畫面與記分共用）
 export function characterGuess(guess, answer, number, keys) {
   const same = guess.id === answer.id;
-  const shared = !same && guess.workIds.some(id => answer.workIds.includes(id));
+  // 猜的角色有哪幾部作品跟答案同作品或同系列，把名稱標出來
+  const inAnswer = new Set(answer.workIds);
+  const series = new Set(answer.seriesIds ?? answer.workIds);
+  const works = same ? [] : guess.workList ?? [];
+  const sameWork = works.filter(w => inAnswer.has(w.id));
+  const sameSeries = works.filter(w => !inAnswer.has(w.id) && [w.id, ...(w.series ?? [])].some(id => series.has(id)));
+  const related = unique([...sameWork, ...sameSeries].map(w => w.title));
+  const shared = !same && (related.length > 0 || guess.workIds.some(id => inAnswer.has(id)));
   return {
     guessNumber: number, visualNovelId: guess.id, title: guess.title, displayTitle: guess.displayTitle,
     titleStatus: same ? 'exact' : shared ? 'partial' : 'miss',
+    related, sameWork: sameWork.length > 0,
     comparison: compareCharacter(guess, answer, keys),
     cover: guess.cover, cast: [], kind: 'char', work: guess.works[0] ?? '',
   };

@@ -7,7 +7,7 @@ export const LABELS = {
   vndbVoteCount: 'VNDB 人氣', bangumiVoteCount: 'Bangumi 人氣', animeAdaptation: '動畫化',
   ageRating: '分級', platforms: '平台', languages: '語言版本', tags: '標籤',
   sex: '性別', role: '身分', hair: '髮色', eyes: '瞳色', appearances: '登場作品數',
-  debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', traits: '標籤',
+  debutYear: '初登場', latestYear: '最新登場', topRating: '作品最高評分', genre: '作品性質', traits: '標籤',
 };
 const WORDS = {
   very_short: '極短', short: '短篇', medium: '中篇', long: '長篇', very_long: '超長篇',
