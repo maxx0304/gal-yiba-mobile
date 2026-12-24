@@ -35,10 +35,6 @@ export function excerpt(text, max = 90) {
   return out.length > max * 1.6 ? `${out.slice(0, max)}…` : out.trim();
 }
 
-export const TIERS = [
-  ['novice', '萌新', 100], ['standard', '入門', 250], ['veteran', '標準', 500],
-  ['experienced', '小資歷', 750], ['master', '老資歷', 1024],
-];
 
 // 記分板：每個人一列，總分在前，最近的題目排在左邊
 export function scoreboard(players, history, you) {

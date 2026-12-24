@@ -8,7 +8,7 @@ import { openSearch, guessBar } from './search.js';
 import { clubBadge } from './club.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, TIERS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -320,7 +320,7 @@ function openPool() {
 const topbar = title => h('nav.topbar',
   button(ctx.local ? '首頁' : '離開', ctx.quit, { class: 'link' }), h('h2', title), button('怎麼玩', howTo, { class: 'link' }));
 
-const DIFFICULTY = [['novice', '簡單', '前100'], ['standard', '普通', '前250'], ['veteran', '困難', '前500'], ['master', '超難', '前1024']];
+const DIFFICULTY = [['novice', '萌新', '前100'], ['standard', '小資歷', '前250'], ['veteran', '老資歷', '前500'], ['master', '婆羅門', '前1024']];
 
 function lobby(v) {
   const { rules } = v;
