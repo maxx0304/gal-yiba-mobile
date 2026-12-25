@@ -117,6 +117,9 @@ export function setRules(room, patch) {
   if (Number.isInteger(patch.targetScore) && patch.targetScore >= TARGET_MIN && patch.targetScore <= TARGET_MAX) room.rules.targetScore = patch.targetScore;
   if (['system', 'turns'].includes(patch.setter) && room.rules.mode !== 'solo') room.rules.setter = patch.setter;
   if (typeof patch.speed === 'boolean') room.rules.speed = patch.speed;
+  if (typeof patch.timed === 'boolean') room.rules.timed = patch.timed;
+  // 計時挑戰沿用競速規則，題目由系統接著出
+  if (room.rules.timed) Object.assign(room.rules, { speed: true, setter: 'system' });
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
   if (SUBJECTS.includes(patch.subject)) {
     room.rules.subject = patch.subject;
@@ -167,6 +170,8 @@ export function startMatch(room, answer, now = Date.now()) {
   for (const p of [...room.players]) if (!p.online && p.id !== hostId(room)) remove(room, p.id);
   resetScores(room);
   room.lastSetter = null;
+  room.log = [];
+  room.endsAt = room.rules.timed ? now + TIMED_MS : null;
   // 大家輪流出題時，先等第一位出題人選答案
   if (room.rules.setter === 'turns') beginSetting(room);
   else startRound(room, answer, now);
@@ -185,6 +190,7 @@ export function beginSetting(room) {
 
 // 競速模式：次數不限、沒有每次作答的時限，第一個答對的人贏得這一題
 const NO_LIMIT = 999;
+export const TIMED_MS = 600_000;   // 計時挑戰 10 分鐘
 export const SPEED_WIN = 5;
 const maxOf = room => (room.rules.speed ? NO_LIMIT : room.rules.maxGuesses);
 
@@ -242,6 +248,13 @@ function score(room, gains) {
 function settle(room) {
   const { afterHit, maxGuesses } = room.rules;
   const { games, solvers, setter } = room.round;
+  if (room.rules.timed) {
+    // 一部算 1 分；猜對就換下一部（房主端接著出題）
+    score(room, Object.fromEntries(solvers.slice(0, 1).map(id => [id, { points: 1, base: 1, big: 0, quick: 0, series: 0 }])));
+    logRound(room);
+    room.phase = 'round_result';
+    return;
+  }
   // 競速只看誰最快：第一個答對的人得分
   const gains = room.rules.speed
     ? Object.fromEntries(solvers.slice(0, 1).map(id => [id, { points: SPEED_WIN, base: SPEED_WIN, big: 0, quick: 0, series: 0 }]))
@@ -259,6 +272,37 @@ function settle(room) {
   }
   room.phase = 'finished';
   room.matchWinnerIds = Object.keys(room.scores).filter(id => room.scores[id] === top);
+}
+
+// 計時挑戰的結算紀錄：每一部大家猜了什麼、往哪個方向、花了多久
+const DIRS = { releaseYear: '年份', vndbRating: '評分', debutYear: '初登場', topRating: '作品評分' };
+function logRound(room) {
+  const { answer, games, solvers, number } = room.round;
+  const solver = solvers[0] ?? null;
+  room.log.push({
+    number,
+    answer: { title: answer.displayTitle ?? answer.title, cover: answer.cover ?? null },
+    solver: solver && findPlayer(room, solver)?.name,
+    ms: solver ? games[solver]?.timeMs ?? null : null,
+    trails: Object.entries(games).filter(([, g]) => g.guesses.length).map(([id, g]) => ({
+      name: findPlayer(room, id)?.name ?? '（已離開）',
+      guesses: g.guesses.map(x => ({
+        title: x.displayTitle, status: x.titleStatus,
+        hit: x.comparison.filter(c => c.status === 'exact').length,
+        dirs: x.comparison.filter(c => DIRS[c.key] && c.direction).map(c => `${DIRS[c.key]}${c.direction === 'higher' ? '↑' : '↓'}`),
+      })),
+    })),
+  });
+}
+
+// 十分鐘到：沒猜出的那一部也記下來，猜對最多的人獲勝
+export function endTimed(room, now = Date.now()) {
+  if (!room.rules.timed || !['active', 'round_result'].includes(room.phase) || now < room.endsAt) return false;
+  if (room.phase === 'active') logRound(room);
+  room.phase = 'finished';
+  const top = Math.max(0, ...Object.values(room.scores));
+  room.matchWinnerIds = top ? Object.keys(room.scores).filter(id => room.scores[id] === top) : [];
+  return true;
 }
 
 function settleIfAllDone(room) {
@@ -411,6 +455,8 @@ export function viewFor(room, id, now = Date.now()) {
     // 依先後猜中的人（只有名字公開，答案要到這一題結束才給）
     solvers: room.round?.solvers ?? [],
     setter: room.phase === 'setting' ? room.setter : room.round?.setter ?? null,
+    matchLeftMs: room.rules.timed && room.endsAt ? Math.max(0, room.endsAt - now) : null,
+    log: room.rules.timed && room.phase === 'finished' ? room.log : null,
     // 輪流出題時先讓大家知道下一題換誰
     nextSetter: room.rules.setter === 'turns' && room.phase !== 'lobby' ? nextSetter(room)?.id ?? null : null,
     problem: room.phase === 'lobby' ? startProblem(room) : null,

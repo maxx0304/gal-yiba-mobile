@@ -527,3 +527,13 @@ input:not([type=checkbox]) { border-width:2px; border-radius:14px; }
   .home .credit { font-size:.72rem; line-height:1.4; }
   h1:not(.outcome) { font-size:2.2rem; }
 }
+/* 計時挑戰的結算清單 */
+details summary .cover.thumb { margin-right:10px; }
+summary .who { display:flex; flex-direction:column; min-width:0; flex:1; }
+summary .who small { color:var(--muted); font-weight:400; margin:0; }
+.trail { list-style:decimal inside; display:flex; flex-direction:column; gap:4px; font-size:.85rem; }
+.trail li { padding:4px 8px; border-radius:10px; }
+.trail li small { display:block; color:var(--muted); }
+.trail li.exact { background:var(--exact); color:var(--exact-ink); }
+.trail li.partial { background:var(--partial); color:var(--partial-ink); }
+.trail li.exact small, .trail li.partial small { color:inherit; }

@@ -89,7 +89,7 @@ try {
   const host = await phone('房主');
   await shot(host, '01-home');
   await host.getByLabel('你的暱稱').fill('阿明');
-  await tap(host, '開房間');
+  await tap(host, '多人');
   const code = (await host.locator('.room-code').textContent()).trim();
   const a = await phone('a'), b = await phone('b');
   await joinRoom(a, code, '小美');
@@ -291,7 +291,7 @@ try {
   // ── 10 人房 ──
   const big = await phone('大房主');
   await big.getByLabel('你的暱稱').fill('房主');
-  await tap(big, '開房間');
+  await tap(big, '多人');
   const bigCode = (await big.locator('.room-code').textContent()).trim();
   const crowd = [];
   for (let i = 2; i <= 10; i++) { const p = await phone(`p${i}`); await joinRoom(p, bigCode, `玩家${i}號`); crowd.push(p); }
@@ -313,7 +313,7 @@ try {
   for (const p of [big, ...crowd]) await p.context().close();
 
   const solo = await phone('練習');
-  await tap(solo, '一個人練習');
+  await tap(solo, '單人');
   await solo.locator('.seg button[data-value="novice"]').click();
   await tap(solo, '開始');
   await solo.locator('#timer').waitFor();
@@ -328,7 +328,7 @@ try {
   await shot(solo, '13-dark');
   // ── 猜角色 ──
   const chr = await phone('角色');
-  await tap(chr, '一個人練習');
+  await tap(chr, '單人');
   await chr.locator('.seg button[data-value="char"]').click();
   await addWorks(chr);
   await tap(chr, '開始');
@@ -365,7 +365,7 @@ try {
   await shot(chr, '19-char-answer');
   // ── 指定公司與超時 ──
   const co = await phone('公司');
-  await tap(co, '一個人練習');
+  await tap(co, '單人');
   await co.locator('.seg button[data-value="30"]').click();
   await co.getByRole('button', { name: /^指定作品與條件/ }).click();
   await tap(co, '＋ 指定公司');

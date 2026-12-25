@@ -6,6 +6,7 @@ const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby', 'skipSetter', '
 const GUESS_GRACE_MS = 20_000;
 // 猜測的作品／角色資料由猜的人自己查（各自的 VNDB 額度）；等太久沒送來，房主才自己查
 const DATA_WAIT_MS = 12_000;
+export const NEXT_DELAY_MS = 2500;
 
 // 內容來自別人的手機：編號要對、圖片只收 VNDB 的網址
 const vndbImage = src => (typeof src === 'string' && src.startsWith('https://t.vndb.org/') ? src : null);
@@ -18,6 +19,7 @@ export function cleanData(data, id) {
 // services: { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter }
 export function createController({ room, services, notify, sendError, emote = () => {}, now = Date.now, dataWait = DATA_WAIT_MS }) {
   const emoted = new Map(); // 座位 -> 上次按表情的時間
+  let doneAt = null, retryAt = 0; // 計時挑戰：這一部什麼時候猜完、出題失敗後何時再試
   const awaiting = new Map(); // 座位 -> 等他把查到的資料送來
   const pending = new Set(); // 正在查資料的座位
   let busy = false, queue = Promise.resolve();
@@ -167,6 +169,18 @@ export function createController({ room, services, notify, sendError, emote = ()
   // 時限前送出、還在查資料的答案要算數
   function tick() {
     const t = now();
+    if (R.endTimed(room, t)) return notify();
+    // 計時挑戰：猜完停 2.5 秒看答案，接著出下一部
+    if (room.rules.timed && room.phase === 'round_result') {
+      doneAt ??= t;
+      if (!busy && t - doneAt >= NEXT_DELAY_MS && t >= retryAt) {
+        retryAt = t + 10_000;
+        withAnswer(R.hostId(room), vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
+      }
+      return;
+    }
+    doneAt = null;
+    retryAt = 0;
     if (room.phase !== 'active') return;
     const waiting = new Set([...pending].filter(seat => t <= (room.round.games[seat]?.deadline ?? 0) + GUESS_GRACE_MS));
     const expired = R.expire(room, t, waiting);

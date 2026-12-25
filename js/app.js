@@ -32,6 +32,7 @@ const services = { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter
 let view = null, ctx = null;      // 目前房間畫面與操作方式
 let deadlines = {};               // 每個人這次作答的截止時間，用自己手機的時鐘倒數
 let startedAt = 0;                // 這一題開始的時間（競速模式往上數）
+let endsAt = 0;                   // 計時挑戰結束的時間
 let drawnKey = '', screenName = '', seenGuess = '', tab = 'guess', watching = '', watchTab = 'guess';
 
 const root = document.getElementById('app');
@@ -135,6 +136,7 @@ function howTo() {
       h('p', '大家猜同一部，先到房主設定分數的人獲勝。「猜中後」可以選繼續猜（其他人接著猜）或直接結束。'),
       h('p', '房主可以改成「大家輪流」出題：輪到的人挑答案、這題不猜，太簡單扣分，難度剛好加分。'),
       h('p', '房主可以選「競速」：次數不限、沒有時限，最快答對的人贏。'),
+      h('p', '「計時」：10 分鐘內猜對一部就換下一部，結束後看得到每一部大家猜的方向和時間。'),
       h('h3', '計分'),
       h('ul.points',
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
@@ -172,13 +174,13 @@ function home(error) {
     startGuest(c, nickname());
   };
   const joinForm = h('form.join', { onsubmit: join }, code, h('button', { type: 'submit', class: invite ? 'primary' : '' }, '加入'));
-  // 開房間和一個人練習並排；加入朋友的房間放下面一列
+  // 多人和單人並排；加入朋友的房間放下面一列
   const friends = h('section.card.start', invite ? h('h2', `加入房間 ${invite}`) : null,
     name,
     invite ? [joinForm, button('回首頁', () => { forgetLink(); home(); }, { class: 'link' })] : [
       h('div.actions',
-        button('開房間', () => startHost({ name: nickname(), mode: 'race' }), { class: 'primary' }),
-        button('一個人練習', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'tonal' })),
+        button('多人', () => startHost({ name: nickname(), mode: 'race' }), { class: 'primary' }),
+        button('單人', () => startHost({ name: nickname(), mode: 'solo' }), { class: 'tonal' })),
       h('p.or', '或加入朋友的房間'),
       joinForm]);
   const back = lastRoom();
@@ -370,7 +372,8 @@ function show(v) {
   deadlines = Object.fromEntries(v.players.map(p => [p.id, Date.now() + p.remainingMs]));
   // 只有倒數時間不同就不重畫
   if (v.round) startedAt = Date.now() - v.round.elapsedMs;
-  const key = JSON.stringify({ ...v, players: v.players.map(p => ({ ...p, remainingMs: 0 })), round: v.round && { ...v.round, remainingMs: 0, elapsedMs: 0 } });
+  if (v.matchLeftMs != null) endsAt = Date.now() + v.matchLeftMs;
+  const key = JSON.stringify({ ...v, matchLeftMs: null, players: v.players.map(p => ({ ...p, remainingMs: 0 })), round: v.round && { ...v.round, remainingMs: 0, elapsedMs: 0 } });
   if (key !== drawnKey || screenName === 'connecting') { drawnKey = key; redraw(); }
 }
 
@@ -378,7 +381,9 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).pad
 const seconds = ms => (ms == null ? '—' : `${(ms / 1000).toFixed(1)} 秒`);
 const secondsLeft = until => Math.max(0, Math.ceil((until - Date.now()) / 1000));
 // 某個人的倒數；猜完的人沒有時間可倒
-const countdown = (id, active) => (view.rules.speed
+const countdown = (id, active) => (view.rules.timed
+  ? h('strong', { id: 'timer', role: 'timer', 'data-down': '' }, clock(secondsLeft(endsAt)))
+  : view.rules.speed
   ? (active ? h('strong', { id: 'timer', role: 'timer', 'data-up': '' }, clock(Math.floor((Date.now() - startedAt) / 1000)))
     : h('strong', { class: 'done-clock' }, seconds(view.players.find(p => p.id === id)?.timeMs)))
   : active
@@ -387,6 +392,7 @@ const countdown = (id, active) => (view.rules.speed
 setInterval(() => {
   const timer = document.getElementById('timer');
   if (!timer) return;
+  if ('down' in timer.dataset) { const left = secondsLeft(endsAt); timer.textContent = clock(left); timer.classList.toggle('low', left <= 30); return; }
   if ('up' in timer.dataset) { timer.textContent = clock(Math.floor((Date.now() - startedAt) / 1000)); return; }
   const left = secondsLeft(deadlines[timer.dataset.seat]);
   timer.textContent = clock(left);
@@ -532,13 +538,14 @@ function lobby(v) {
 
   const set = patch => ctx.send({ type: 'setRules', patch });
   const rulesBox = ctx.host ? h('section',
-    ctx.local ? null : h('div.line', h('h3', '出題'), choices([['system', '系統出題'], ['turns', '大家輪流']], rules.setter ?? 'system', setter => set({ setter }))),
-    h('div.line', h('h3', '模式'), choices([['classic', '限次數'], ['speed', '競速']], rules.speed ? 'speed' : 'classic', x => set({ speed: x === 'speed' }))),
-    rules.speed ? h('p.hint', `次數不限、沒有時限，最快答對的人得 ${R.SPEED_WIN} 分。`) : null,
+    ctx.local || rules.timed ? null : h('div.line', h('h3', '出題'), choices([['system', '系統出題'], ['turns', '大家輪流']], rules.setter ?? 'system', setter => set({ setter }))),
+    h('div.line', h('h3', '模式'), choices([['classic', '限次數'], ['speed', '競速'], ['timed', '計時']], rules.timed ? 'timed' : rules.speed ? 'speed' : 'classic', x => set({ timed: x === 'timed', speed: x !== 'classic' }))),
+    rules.timed ? h('p.hint', '10 分鐘內看能猜對幾部，猜對就換下一部。次數不限，猜對最多的人獲勝。')
+      : rules.speed ? h('p.hint', `次數不限、沒有時限，最快答對的人得 ${R.SPEED_WIN} 分。`) : null,
     ctx.local || rules.speed ? null : h('div.line', h('h3', '猜中後'), choices([['continue', '繼續猜'], ['end', '直接結束']], rules.afterHit, afterHit => set({ afterHit }))),
-    ctx.local ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
+    ctx.local || rules.timed ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
     rules.speed ? null : h('div.line', h('h3', '每次作答'), choices(R.TIME_OPTIONS.map(s => [s, `${s} 秒`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
-    : h('p.hint.center', rules.speed ? `競速：次數不限，最快答對得 ${R.SPEED_WIN} 分，先得 ${rules.targetScore} 分獲勝` : `${rules.setter === 'turns' ? '大家輪流出題，' : ''}先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
+    : h('p.hint.center', rules.timed ? '計時挑戰：10 分鐘內猜對最多部的人獲勝' : rules.speed ? `競速：次數不限，最快答對得 ${R.SPEED_WIN} 分，先得 ${rules.targetScore} 分獲勝` : `${rules.setter === 'turns' ? '大家輪流出題，' : ''}先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
 
   const last = !ctx.local && v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '上一場記分板'), scoreboard(v.players, v.history, v.you)) : null;
 
@@ -700,7 +707,7 @@ function playing(v) {
     button('‹', ctx.quit, { class: 'link quit', 'aria-label': ctx.local ? '回首頁' : '離開房間' }),
     countdown(v.you, mine),
     v.rules.speed
-      ? h('div.lives', h('small', `競速，已猜 ${guesses.length} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`))
+      ? h('div.lives', h('small', v.rules.timed ? `第 ${v.round.number} 部，已猜 ${guesses.length} 次，你猜對 ${v.players.find(p => p.id === v.you)?.wins ?? 0} 部` : `競速，已猜 ${guesses.length} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`))
       : h('div.lives', { 'aria-label': `剩 ${left} 次` },
         h('span', Array.from({ length: v.rules.maxGuesses }, (_, i) => h('i', { class: i < left ? 'on' : '' }))),
         h('small', `剩 ${left} 次${ctx.local ? '' : `，第 ${v.round.number} 題`}`)),
@@ -739,10 +746,10 @@ function playing(v) {
     setterNote,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
     !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
-  ], mine ? [button('投降', () => {
-    if (confirm(ctx.local ? '投降並看答案？' : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
+  ], mine ? [button(v.rules.timed && ctx.local ? '跳過這一部' : '投降', () => {
+    if (confirm(ctx.local ? (v.rules.timed ? '跳過這一部？' : '投降並看答案？') : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
   }, { class: 'surrender' }),
-    v.rules.speed && ctx.host && !ctx.local ? button('公布答案（結束這一題）', () => { if (confirm('不等了，直接公布答案？')) ctx.send({ type: 'reveal' }); }, { class: 'link' }) : null] : [
+    v.rules.speed && ctx.host && !ctx.local ? button(v.rules.timed ? '跳過這一部' : '公布答案（結束這一題）', () => { if (confirm(v.rules.timed ? '大家都不猜了，跳過這一部？' : '不等了，直接公布答案？')) ctx.send({ type: 'reveal' }); }, { class: 'link' }) : null] : [
     h('p.hint.center', v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : v.setter === v.you ? '等大家猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,
   ], fixed.el, wide.matches ? drawer(board('線索整理')) : null);
@@ -782,6 +789,35 @@ function ceremony(v) {
       : ctx.host ? button('再玩一場', () => { closePodium(); ctx.send({ type: 'lobby' }); }, { class: 'primary' })
         : h('p.hint.center', '等房主開下一場'),
   ]);
+}
+
+// ── 計時挑戰 ──
+// 猜完一部到出下一部之間：看一眼答案
+function between(v) {
+  const a = v.round.answer, solver = v.solvers[0];
+  screen(`between:${v.round.number}`, [
+    h('h1.outcome', solver ? `${solver === v.you ? '你' : nameOf(solver)}猜對了！` : '跳過這一部'),
+    h('section.answer', cover(a.cover, a.displayTitle, 'big'), h('div', h('h2', a.displayTitle))),
+    solver ? h('p.mygain', `用了 ${seconds(v.players.find(p => p.id === solver)?.timeMs)}`) : null,
+    h('p.hint.center', `下一部馬上來，剩 ${clock(secondsLeft(endsAt))}`),
+    ctx.error ? h('p.alert', ctx.error) : null,
+  ]);
+  if (solver === v.you) celebrate(v);
+}
+const trail = t => [h('h3', t.name), h('ol.trail', t.guesses.map(g => h('li', { class: g.status },
+  h('b', g.title ?? '超時'), h('small', g.status === 'exact' ? '猜中' : [`中 ${g.hit} 項`, ...g.dirs].join('　')))))];
+function timedResult(v) {
+  const solved = v.log.filter(x => x.solver).length;
+  const mine = v.players.find(p => p.id === v.you)?.wins ?? 0;
+  screen('timed', [
+    topbar('時間到'),
+    h('h1.outcome', ctx.local ? `猜對 ${solved} 部` : `大家猜對 ${solved} 部，你 ${mine} 部`),
+    v.log.map(x => h('details', { 'data-id': `log${x.number}` },
+      h('summary', cover(x.answer.cover, x.answer.title, 'thumb'),
+        h('span.who', h('b', `${x.number}. ${x.answer.title}`), h('small', x.solver ? `${ctx.local ? '' : `${x.solver} `}${seconds(x.ms)}` : '沒猜出來'))),
+      x.trails.length ? x.trails.map(t => (ctx.local ? trail(t).slice(1) : trail(t))) : h('p.hint', '這一部還沒有人猜'))),
+  ], ctx.local ? button('再玩一場', () => ctx.send({ type: 'lobby' }), { class: 'primary' })
+    : button('看頒獎', () => openPodium(v), { class: 'primary' }));
 }
 
 // ── 結算 ──
@@ -902,6 +938,8 @@ function redraw() {
   else if (view.phase === 'lobby') lobby(view);
   else if (view.phase === 'active') playing(view);
   else if (view.phase === 'setting') setting(view);
+  else if (view.rules.timed && view.phase === 'round_result') between(view);
+  else if (view.rules.timed && view.phase === 'finished') timedResult(view);
   else result(view);
   refreshSheets();
   if (!fresh.length) return;

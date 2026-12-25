@@ -182,6 +182,22 @@ describe('對局', () => {
     R.reveal(room);
     expect(room.phase).toBe('round_result');
   });
+  it('計時挑戰：猜對就換下一部，十分鐘到結算並留下每一部的猜法', () => {
+    const { room, ids: [me] } = lobby('solo', ['房主']);
+    R.setRules(room, { timed: true });
+    R.startMatch(room, answer, T);
+    R.guess(room, me, wrong, T + 1000);
+    R.guess(room, me, answer, T + 9000);
+    expect(room.phase).toBe('round_result');
+    R.startRound(room, other, T + 12_000);
+    expect(R.viewFor(room, me, T + 12_000).log).toBe(null);
+    expect(R.endTimed(room, T + R.TIMED_MS - 1)).toBe(false);
+    expect(R.endTimed(room, T + R.TIMED_MS)).toBe(true);
+    const v = R.viewFor(room, me, T + R.TIMED_MS);
+    expect(v.log.map(x => [x.number, x.ms, x.solver])).toEqual([[1, 9000, '房主'], [2, null, null]]);
+    expect(v.log[0].trails[0].guesses.map(g => g.status)).toEqual(['miss', 'exact']);
+    expect(room.scores[me]).toBe(1);
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);
