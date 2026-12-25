@@ -57,6 +57,8 @@
 ## 授權
 `assets/stickers/` 的表情貼圖由本專案維護者提供，著作權屬原作者／原公司，不在 MIT 授權範圍內；權利人要求時移除。
 
+`assets/preview.png`（分享連結的預覽圖）裡的角色是《千戀＊萬花》常陸茉子，著作權屬 Yuzusoft，同樣不在 MIT 授權範圍內；權利人要求時移除。
+
 程式碼 MIT；資料仍屬原平台，見 [授權與資料](docs/LICENSING.md)。
 
 開發時學到的東西：[開發筆記](docs/NOTES.md)
