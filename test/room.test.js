@@ -13,8 +13,8 @@ const [answer, wrong, other] = [demo('v1'), demo('v2', { releaseYear: 2000 }), d
 
 describe('大廳', () => {
   it('最多 20 人', () => {
-    const { room } = lobby('race', ['1', '2', '3', '4', '5', '6', '7', '8', '19', '20']);
-    expect(() => R.join(room, 'secret-key-21', '第十一人')).toThrow('房間已滿');
+    const { room } = lobby('race', Array.from({ length: 20 }, (_, i) => String(i + 1)));
+    expect(() => R.join(room, 'secret-key-21', '第二十一人')).toThrow('房間已滿');
   });
   it('斷線再回來沿用同一個編號', () => {
     const { room, ids } = lobby();
