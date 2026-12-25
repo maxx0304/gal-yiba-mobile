@@ -1,0 +1,29 @@
+# 每月重新產生題庫快照（data/）。VNDB 要求轉載資料定期同步；手動執行：Actions → 更新題庫 → Run workflow
+name: 更新題庫
+on:
+  schedule:
+    - cron: '23 19 3 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: snapshot
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: node --max-old-space-size=8000 tools/build-snapshot.mjs
+      - run: node tools/stamp.mjs
+      - run: npm test
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data js/snapshot-version.js index.html
+          git diff --cached --quiet && exit 0
+          git commit -m '更新題庫快照'
+          git push origin HEAD:main HEAD:gh-pages

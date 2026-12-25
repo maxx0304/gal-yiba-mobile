@@ -1,9 +1,11 @@
-// VNDB Kana API（https://api.vndb.org/kana）：瀏覽器直接呼叫，不打包任何資料集。
+// VNDB Kana API（https://api.vndb.org/kana）：瀏覽器直接呼叫。
+// 熱門作品先看隨網頁附上的快照（snapshot.js），不在裡面的才問 API。
 // 欄位轉換方式沿用原作 packages/data/src/vndb.ts 與 catalog-repository.ts。
 import { selectImportantTags, normalizeComparisonPlatforms } from './core/catalog.js';
 import { bangumiInfo, bangumiNames, bangumiCharacterNames } from './bangumi.js';
 import { toTraditional, toSimplified } from './zh.js';
 import { workTags } from './styles.js';
+import { snapWorks, snapNames, snapWork, snapCast, snapMakers } from './snapshot.js';
 
 const API = 'https://api.vndb.org/kana';
 const OTOME = 'g542';
@@ -94,14 +96,15 @@ export function romaji(key) {
 // 常用假名稱呼，VNDB 查不到
 const MAKER_ALIAS = { きー: 'Key', ゆずそふと: 'Yuzusoft' };
 
+export const allNames = vn => [...new Set([vn.title, vn.alttitle, ...(vn.titles ?? []).map(t => t.title), ...(vn.aliases ?? [])].filter(Boolean))];
 export function indexEntry(vn) {
-  const names = [vn.title, vn.alttitle, ...(vn.titles ?? []).map(t => t.title), ...(vn.aliases ?? [])];
+  const names = allNames(vn);
   const devs = (vn.developers ?? []).flatMap(d => [d.name, d.original]);
   return { item: listItem(vn), names: [...new Set(names.map(searchKey).filter(Boolean))], devs: devs.map(searchKey).filter(Boolean), dev: vn.developers?.[0]?.name ?? '' };
 }
 
 const index = [];
-let loading = null;
+let loading = null, fromSnapshot = false;
 const indexPage = page => post('vn', {
   filters: ['and', ['olang', '=', 'ja'], ['tag', '!=', OTOME]],
   fields: INDEX_FIELDS, sort: 'votecount', reverse: true, results: 100, page,
@@ -110,7 +113,7 @@ const indexPage = page => post('vn', {
 // 免得十支手機一進房就各抓五頁，撞到同一個 IP 的次數上限
 let filling = null;
 function fillIndex() {
-  if (index.length >= INDEX_PAGES * 100) return;
+  if (fromSnapshot || index.length >= INDEX_PAGES * 100) return;
   return filling ??= (async () => {
     for (let page = 2; page <= INDEX_PAGES; page++) index.push(...(await indexPage(page)).results.map(indexEntry));
     try { globalThis.localStorage.setItem(INDEX_KEY, JSON.stringify({ at: Date.now(), list: index })); } catch { /* 空間不足 */ }
@@ -118,6 +121,16 @@ function fillIndex() {
 }
 export function loadIndex() {
   loading ??= (async () => {
+    const works = await snapWorks();
+    if (works) {
+      const known = new Map((await snapMakers())?.companies.map(c => [c[0], c[3]]));
+      index.push(...works.map(w => ({
+        item: { id: w.id, title: w.displayTitle, original: w.originalTitle, sub: w.find.sub, image: w.cover },
+        names: w.find.names, devs: [...w.find.devs, ...w.find.makers.flatMap(id => known.get(id) ?? [])], dev: w.find.dev,
+      })));
+      fromSnapshot = true;
+      return;
+    }
     try {
       const saved = JSON.parse(globalThis.localStorage.getItem(INDEX_KEY));
       if (Date.now() - saved.at < INDEX_MS) { index.push(...saved.list); return; }
@@ -126,7 +139,7 @@ export function loadIndex() {
   })().catch(e => { loading = null; throw e; });
   return loading;
 }
-export function resetIndex() { index.length = 0; loading = null; filling = null; }
+export function resetIndex() { index.length = 0; loading = null; filling = null; fromSnapshot = false; }
 
 // 模糊比對：容許打錯、漏打、多打、相鄰兩字顛倒。字太少就不猜
 export const typoBudget = q => (q.length >= 8 ? 2 : q.length >= 4 ? 1 : 0);
@@ -250,6 +263,8 @@ const matchesFor = (query, size) => cached(`s:${size}:${query}`, async () => {
     const more = companies && (async () => dedupe([...await companies(), ...await remoteList(query).catch(() => [])], 'id'));
     return { items: exact, companies: more };
   }
+  // 題庫裡有很像的（打錯字）：先給這些，要找題庫外的作品再按「查更多」
+  if (fromSnapshot && near.length) return { items: near, companies: async () => dedupe([...companies ? await companies() : [], ...await remoteList(query).catch(() => [])], 'id') };
   // 本機沒有照字面對得上的：公司或冷門作品，只能等查詢回來
   const works = companies ? await companies() : [];
   if (!near.length) return { items: works.length ? works : await remoteList(query), companies: null };
@@ -266,6 +281,8 @@ export async function searchList(query, page = 1) {
     items: items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
     more: page * PAGE_SIZE < items.length,
     extra: page === 1 && companies ? async () => (await companies()).filter(x => !has.has(x.id)) : null,
+    // 題庫裡已經有對得上的，玩家要求才去 VNDB 找其他作品
+    ask: fromSnapshot,
   };
 }
 
@@ -320,7 +337,41 @@ async function charactersByName(query) {
 const nameGap = (q, c) => nearness(q, [c.title, c.sub].map(searchKey).filter(Boolean));
 const likeName = (q, c) => nameGap(q, c) < Infinity;
 
+// 題庫快照裡的角色：名字對得上的，加上「打作品名」時那部作品的角色
+const castItem = (w, c) => ({ id: w.id, key: c.id, title: c.title, original: `《${w.title}》`, work: w.title, sub: '', image: c.image });
+export async function localCharacters(query) {
+  const names = await snapNames(), q = searchKey(query);
+  if (!names || !q) return [];
+  const make = ([key, title, sub, id, work, image]) => ({ id, key, title, original: `《${work}》`, work, sub, image });
+  const roman = romaji(q), keys = [q, roman.length >= 3 ? roman : null].filter(Boolean);
+  const rank = c => {
+    const own = c.slice(6).filter(Boolean);
+    if (keys.some(k => own.includes(k))) return 0;
+    if (!keys.some(k => own.some(n => n.includes(k)))) return 9;
+    // 只打姓或只打名：整個字相同的優先，同級的照作品熱度
+    const words = `${c[1]} ${c[2]}`.split(/[\s・=＝]+/).map(searchKey);
+    if (keys.some(k => words.includes(k))) return 1;
+    return keys.some(k => own.some(n => n.startsWith(k))) ? 2 : 3;
+  };
+  const hit = names.map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => make(x[1]));
+  await loadIndex().catch(() => {});
+  const works = q.length < 2 ? [] : index.map(e => [nearness(q, e.names), e]).filter(x => x[0] < (hit.length ? 1 : Infinity))
+    .sort((a, b) => a[0] - b[0]).slice(0, 2).map(x => x[1].item);
+  const cast = (await Promise.all(works.map(async w => (await snapCast(w.id) ?? []).map(c => castItem(w, c))))).flat();
+  // 都對不上才放寬到打錯字
+  const near = hit.length || cast.length ? [] : names.map(c => [nearness(q, c.slice(6).filter(Boolean)), c])
+    .filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).map(x => make(x[1]));
+  return dedupe([...hit, ...cast, ...near], 'key').slice(0, 80);
+}
+
 export const searchCharacters = query => cached(`c:${query}`, async () => {
+  const items = await localCharacters(query);
+  if (!items.length) return remoteCharacters(query);
+  const has = new Set(items.map(x => x.key));
+  return { items, more: false, ask: true, extra: async () => (await charactersByName(query).catch(() => [])).filter(x => !has.has(x.key)) };
+});
+
+async function remoteCharacters(query) {
   const q = searchKey(query);
   const cast = await charactersOfWorks(q).catch(() => []);
   let named = await charactersByName(query).catch(e => { if (!cast.length) throw e; return []; });
@@ -337,10 +388,10 @@ export const searchCharacters = query => cached(`c:${query}`, async () => {
     items = (await findCharacters(head)).filter(c => likeName(q, c));
   }
   return { items: dedupe(items, 'key'), more: false };
-});
+}
 
 // ── 單部作品的完整比較資料 ──
-const DETAIL_FIELDS = 'title,alttitle,aliases,olang,titles.title,titles.lang,released,developers.id,developers.name,' +
+export const DETAIL_FIELDS = 'title,alttitle,aliases,olang,titles.title,titles.lang,released,developers.id,developers.name,' +
   'developers.original,staff.name,staff.original,staff.lang,staff.role,relations.id,relations.relation,' +
   'relations.relation_official,length,languages,platforms,rating,votecount,tags.id,tags.name,tags.rating,' +
   'tags.spoiler,tags.category,description,image.url,image.thumbnail,image.sexual,image.violence';
@@ -480,12 +531,23 @@ function remember(id, vn) {
 
 export const fetchVisualNovel = id => cached(`vn:${id}`, async () => {
   if (!/^v\d+$/.test(id)) throw new Error('作品編號不正確');
+  const ready = await snapWork(id);
+  if (ready) return ready;
   const hit = readStore()[id];
   if (hit && Date.now() - hit.at < STORE_MS) return hit.vn;
   const vn = await loadVisualNovel(id);
   // Bangumi 一時查不到就不存，下次再試
   if (vn.bangumiRating != null) remember(id, vn);
   return vn;
+});
+
+// 作品介紹的文字另有版權，不放進快照，要看的時候才查：有中文的用 Bangumi，沒有就用 VNDB 的英文
+export const fetchStory = vn => cached(`story:${vn.id}`, async () => {
+  if (vn.summary) return { summary: vn.summary, summaryLang: vn.summaryLang };
+  const info = await bangumiInfo(vn.originalTitle, [vn.title, vn.displayTitle], vn.releaseYear);
+  if (info?.summary) return { summary: toTraditional(info.summary), summaryLang: 'zh' };
+  const r = await post('vn', { filters: byId(vn.id), fields: 'description' });
+  return { summary: cleanDescription(r.results[0]?.description), summaryLang: 'en' };
 });
 
 async function loadVisualNovel(id) {
@@ -510,7 +572,21 @@ async function loadVisualNovel(id) {
   return toVisualNovel(vn, { release, anime, hair: hairColors(id, characters.results), bangumi, cast: castOf(id, characters.results) });
 }
 
+// 名單裡最像的排前面：一樣 > 開頭 > 包含；都沒有才放寬到打錯字
+export function rankKeys(list, query, keysOf) {
+  const q = searchKey(MAKER_ALIAS[searchKey(query)] ?? query), roman = romaji(q);
+  if (!q) return [];
+  const forms = roman.length >= 3 ? [q, roman] : [q];
+  const rank = keys => (forms.some(f => keys.includes(f)) ? 0 : forms.some(f => keys.some(k => k.startsWith(f))) ? 1 : forms.some(f => keys.some(k => k.includes(f))) ? 2 : Infinity);
+  const sorted = by => list.map(x => [by(keysOf(x)), x]).filter(x => x[0] < Infinity).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const exact = sorted(rank);
+  return exact.length ? exact : sorted(keys => nearness(q, keys));
+}
+const localCompanies = async query => rankKeys((await snapMakers())?.companies ?? [], query, c => c[3]);
+
 export const searchDevelopers = query => cached(`p:${query}`, async () => {
+  const local = await localCompanies(query);
+  if (local.length) return local.slice(0, 15).map(([id, name, original]) => ({ id, name, original }));
   const find = text => post('producer', { filters: ['search', '=', text], fields: 'name,original', results: 15 });
   const r = await find(query);
   if (r.results.length) return r.results;
@@ -562,6 +638,10 @@ export async function pickAnswerId(pool, size, custom = [], exclude = [], rand =
     const list = fresh(r.results.map(v => v.id));
     return list[Math.floor(rand() * list.length)];
   }
+  // 日文作品照票數的前 N 名快照裡都有
+  const works = pool.includeOtome || pool.includeChina || pool.includeWest ? null : await snapWorks();
+  const open = works?.filter(w => !pool.allAgesOnly || w.allAges).slice(0, size) ?? [];
+  if (open.length >= size) { const list = fresh(open.map(w => w.id)); return list[Math.floor(rand() * list.length)]; }
   // 隨機挑「熱門前 N」裡的一頁；那一頁沒有就換下一頁
   const pages = shuffled(Array.from({ length: Math.ceil(size / PAGE) }, (_, i) => i + 1), rand).slice(0, 8);
   for (const page of pages) {

@@ -5,7 +5,7 @@ import { openLookup, reopen, canReopen } from './lookup.js';
 import { snapshot, animateText } from './textfx.js';
 import { mountEmotes, unmountEmotes, showEmote } from './emote.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { pickAnswerId, fetchVisualNovel, searchDevelopers, loadIndex } from './vndb.js';
+import { pickAnswerId, fetchVisualNovel, fetchStory, searchDevelopers, loadIndex } from './vndb.js';
 import { pickCharacter, fetchCharacter } from './character.js';
 import { openSearch, guessBar } from './search.js';
 import { clubBadge } from './club.js';
@@ -723,6 +723,7 @@ function roster(v) {
 // 查資料面板要用到的房間資訊與動作
 const lookupOpts = () => ({
   pool: view.rules.pool, char: view.rules.subject === 'char',
+  open: !!view.custom?.length || view.rules.setter === 'turns',
   clock: () => clock(secondsLeft(deadlines[view?.you] ?? 0)),
   mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
   guess: item => ctx.send({ type: 'guess', id: item.id }),
@@ -885,6 +886,22 @@ function standing(v) {
   const me = v.players.find(p => p.id === v.you);
   return `你 ${me?.wins ?? 0} 分，第 ${1 + v.players.filter(p => p.wins > (me?.wins ?? 0)).length} 名`;
 }
+// 作品介紹點開才查，沒點開就不花查詢額度
+function story(a) {
+  const body = h('div');
+  async function load() {
+    body.replaceChildren(h('p.hint', '載入中…'));
+    try {
+      const { summary, summaryLang } = await fetchStory(a);
+      if (!summary) { body.replaceChildren(h('p.hint', '這部作品沒有介紹')); return; }
+      const short = excerpt(summary);
+      body.replaceChildren(...[summaryLang === 'zh' ? null : h('p.hint', '只有英文介紹'), h('p.story', short),
+        short.length < summary.length ? h('details', h('summary', '看全文（劇透風險較高）'), h('p.story', summary)) : null].filter(Boolean));
+    } catch (e) { body.replaceChildren(button(`${e.message}，重試`, load, { class: 'link' })); }
+  }
+  return h('details', { 'data-id': 'story', ontoggle: e => { if (e.target.open && e.target === e.currentTarget && !body.firstChild) load(); } }, h('summary', '作品介紹（可能有雷）'), body);
+}
+
 function result(v) {
   const done = v.phase === 'finished';
   const competitive = !ctx.local;
@@ -897,7 +914,6 @@ function result(v) {
       : v.winnerId ? (v.winnerId === v.you ? '你猜中了！' : `${nameOf(v.winnerId)} 搶先猜中`)
         : v.game?.guesses.at(-1)?.timeout ? '時間到' : '沒人猜中';
   const keys = v.rules.comparisonKeys;
-  const summary = a?.summary ? excerpt(a.summary) : '';
   const guesses = v.game?.guesses ?? [];
   if (v.game?.status === 'won') celebrate(v);
 
@@ -916,8 +932,7 @@ function result(v) {
     competitive ? h('details', { 'data-id': 'score' }, h('summary', '記分板', h('small', standing(v))), scoreboard(v.players, v.history, v.you)) : null,
     a ? h('details', { 'data-id': 'fields' }, h('summary', '答案的資料'), h('dl', keys.map(k => [h('dt', LABELS[k]), h('dd', formatValue(k, a[k]))])),
       h('a', { href: `https://vndb.org/${a.id}`, target: '_blank', rel: 'noopener' }, a.works ? '在 VNDB 看這個角色' : '在 VNDB 看這部')) : null,
-    summary ? h('details', { 'data-id': 'story' }, h('summary', `作品介紹（可能有雷${a.summaryLang === 'zh' ? '' : '，英文'}）`), h('p.story', summary),
-      summary.length < a.summary.length ? h('details', h('summary', '看全文（劇透風險較高）'), h('p.story', a.summary)) : null) : null,
+    a && !a.works ? story(a) : null,
     v.everyone ? h('section', h('h3', '大家猜的順序（點名字看細節）'), orderTable(v.players, v.everyone, v.solvers, v.you, openPlayer))
       : guesses.length ? h('details', { 'data-id': 'mine' }, h('summary', `我猜過的 ${guesses.length} 次`), [...guesses].reverse().map(g => guessCard(g))) : null,
     ]),

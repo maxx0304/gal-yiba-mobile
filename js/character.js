@@ -4,6 +4,7 @@ import { TRAIT_WORDS, EYE_WORDS, HAIR_COLORS } from './traits.js';
 import TRAIT_ZH from './trait-zh.js';
 import { toTraditional } from './zh.js';
 import { workTags, HEROINE_WORDS } from './styles.js';
+import { snapCast, snapPerson } from './snapshot.js';
 import { bangumiInfo, bangumiAppearances } from './bangumi.js';
 
 // 特徵中譯：自己的小表優先（用詞順口），其餘用詞庫；兩邊都沒有的不顯示
@@ -31,11 +32,11 @@ const workTitle = v => chineseTitle(v) || v.alttitle || v.title;
 const byId = id => ['id', '=', id];
 
 const WORK_FIELDS = 'vns.id,vns.role,vns.spoiler,vns.title,vns.alttitle,vns.titles.lang,vns.titles.title';
-const DETAIL = `name,original,sex,age,height,image.url,image.sexual,image.violence,traits.name,traits.group_name,` +
+export const DETAIL = `name,original,sex,age,height,image.url,image.sexual,image.violence,traits.name,traits.group_name,` +
   `traits.spoiler,traits.sexual,traits.lie,${WORK_FIELDS},vns.released,vns.rating,vns.votecount,vns.developers.name`;
 
 // 一個角色在每部作品可能列好幾筆（不同版本）；只看非劇透的
-function openWorks(c) {
+export function openWorks(c) {
   const map = new Map();
   for (const v of c.vns ?? []) {
     if (v.spoiler !== 0) continue;
@@ -111,7 +112,7 @@ export function mergeTags(works, vns) {
 }
 
 // 沒有 Bangumi 資料時只用 VNDB 的標籤
-const genreTags = (works, vns, bangumi) => workTags(mergeTags(works, vns), bangumi)
+export const genreTags = (works, vns, bangumi) => workTags(mergeTags(works, vns), bangumi)
   ?.filter(t => !HEROINE_WORDS.has(t)).map(t => toTraditional(t)) ?? null;
 
 async function genreOf(works, vns) {
@@ -129,8 +130,13 @@ const within = (promise, fallback) => new Promise(resolve => {
   promise.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer));
 });
 
+export const rawTitles = c => unique(openWorks(c).flatMap(v => [v.title, v.alttitle, ...(v.titles ?? []).map(t => t.title)]));
+export const CAST_FIELDS = 'staff.name,staff.original,staff.lang,staff.role,va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category';
+
 export const fetchCharacter = id => cached(`char:${id}`, async () => {
   if (!/^c\d+$/.test(id)) throw new Error('角色編號不正確');
+  const ready = await snapPerson(id);
+  if (ready) return ready;
   const c = (await post('character', { filters: byId(id), fields: DETAIL })).results[0];
   if (!c) throw new Error('VNDB 找不到這個角色');
   const open = openWorks(c).sort((a, b) => (b.votecount ?? 0) - (a.votecount ?? 0)).slice(0, 20);
@@ -139,12 +145,12 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
   let va = [];
   let relations = {};
   if (ids.length) {
-    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: 'staff.name,staff.original,staff.lang,staff.role,va.character.id,va.staff.name,va.staff.original,relations.id,relations.relation,relations.relation_official,tags.id,tags.name,tags.rating,tags.spoiler,tags.category', results: 30 });
+    const r = await post('vn', { filters: ['or', ...ids.map(byId), byId(ids[0])], fields: CAST_FIELDS, results: 30 });
     vns = r.results;
     relations = Object.fromEntries(r.results.map(v => [v.id, seriesKeys(v.id, v.relations)]));
     va = r.results.flatMap(v => v.va ?? []).filter(x => x.character?.id === id).map(x => x.staff);
   }
-  const titles = openWorks(c).flatMap(v => [v.title, v.alttitle, ...(v.titles ?? []).map(t => t.title)]).filter(Boolean);
+  const titles = rawTitles(c);
   // 兩件事一起查
   const [genre, appears] = await Promise.all([
     open.length ? within(genreOf(open, vns), genreTags(open, vns)) : null,
@@ -155,16 +161,21 @@ export const fetchCharacter = id => cached(`char:${id}`, async () => {
 
 // 「搜作品」點一部作品後列出它的角色
 export const workCharacters = vnId => cached(`work:${vnId}`, async () => {
+  const ready = await snapCast(vnId);
+  if (ready) return ready;
   const r = await post('character', {
     filters: ['and', ['vn', '=', byId(vnId)], ['or', ['role', '=', 'main'], ['role', '=', 'primary'], ['role', '=', 'side']]],
     fields: `name,original,image.url,image.sexual,image.violence,traits.id,${WORK_FIELDS}`, results: 100,
   });
-  const rows = r.results.map(c => {
+  return castRows(r.results, vnId);
+});
+export function castRows(characters, vnId) {
+  const rows = characters.map(c => {
     const at = openWorks(c).find(v => v.id === vnId);
     return at && { id: c.id, title: c.original || c.name, image: safeImage(c.image, 'url'), rank: ROLES.indexOf(at.role), modest: (c.image?.sexual ?? 1) === 0, detail: c.traits?.length ?? 0 };
   }).filter(x => x && x.rank <= 2);
   return rows.sort((a, b) => a.rank - b.rank || !!b.image - !!a.image);
-});
+}
 
 // 抽答案角色：這部作品的主角或主要角色，要有可以公開的圖
 export async function pickCharacter(vnId, exclude = [], random = Math.random) {

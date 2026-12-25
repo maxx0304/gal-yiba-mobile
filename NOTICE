@@ -54,9 +54,14 @@ A mobile-first, serverless adaptation of Gal Yi Ba
 test/core-*.test.js are converted from the original packages/shared
 TypeScript sources; js/room.js follows the original room rules.
 
-Unlike the original, this build ships no catalog data. Each browser
-queries the VNDB and Bangumi APIs directly at play time, and displays
-cover images from VNDB's image host without copying them.
+data/ holds a snapshot of popular titles and their characters, derived from
+the VNDB database dump (https://vndb.org/d14) and combined with ratings,
+Chinese names, appearances and tags from the Bangumi archive
+(https://github.com/bangumi/Archive). It is a derivative database
+made available under the ODbL 1.0, not the MIT License. It contains no
+images, descriptions or user data. Anything outside the snapshot is queried
+from the VNDB and Bangumi APIs at play time. Cover images are displayed from
+VNDB's image host without copying them.
 
 Music and audio files of the original project are not included.
 

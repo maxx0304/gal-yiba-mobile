@@ -25,6 +25,7 @@ function finder(opts) {
   const status = h('p.hint', { role: 'status' });
   const list = h('ul.results');
   const tail = h('p.hint.center');
+  const ask = h('p.hint.center');
   const text = () => opts.input.value.replace(BOPOMOFO, '').trim();
   const make = raw => {
     const item = opts.map?.(raw) ?? raw;
@@ -67,6 +68,7 @@ function finder(opts) {
     results = [];
     more = false; busy = false; page = 1;
     tail.replaceChildren();
+    ask.replaceChildren();
     if (!query) { status.textContent = ''; draw(); return; }
     status.textContent = '搜尋中…';
     draw();
@@ -87,19 +89,23 @@ function finder(opts) {
     loadMore();
     // 公司旗下作品晚一點接上；還在打字就不查
     if (!data?.extra) return;
-    timer = setTimeout(async () => {
+    const append = async () => {
       const works = await data.extra();
       if (mine !== seq) return;
       const seen = new Set(results.map(keyOf));
       const added = works.filter(x => !seen.has(keyOf(x)));
       results = [...results, ...added];
       list.append(...added.map(make));
+      ask.textContent = data.ask && !added.length ? '沒有其他結果' : '';
       opts.changed?.();
-    }, 250);
+    };
+    // 題庫裡找得到就不自動往外查，省查詢額度；要找冷門的按這裡
+    if (data.ask) ask.replaceChildren(button('沒有要找的？查更多', () => { ask.textContent = '查詢中…'; append(); }, { class: 'link' }));
+    else timer = setTimeout(append, 250);
   }
 
   return {
-    nodes: [status, list, tail],
+    nodes: [status, list, tail, ask],
     load, stop, draw, loadMore,
     later: () => { stop(); timer = setTimeout(load, 200); },
   };

@@ -37,10 +37,12 @@ export function matchSubject(name, aliases, year, list) {
 
 const isJapanese = line => (line.match(/[\u3041-\u30fa]/g) || []).length > line.length * 0.05;
 
+// 只有「中文簡介」四個字的標題行
+const HEADING = /^[[【(（〖<＜■◆]*(中文|[作遊游]戲?戏?品?|剧情|劇情|故事|内容|內容)*(简介|簡介|介绍|介紹)[\]】)）〗>＞：:]*$/;
 // 有些條目同一欄先放中文、再附日文原文，逐行挑出中文段落
 export function summaryOf(text) {
   const summary = decode(text).replace(/\[mask\][\s\S]*?(\[\/mask\]|$)/gi, '').replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, '')
-    .replace(/\r/g, '').split('\n').filter(line => !isJapanese(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    .replace(/\r/g, '').split('\n').filter(line => !isJapanese(line) && !HEADING.test(line.trim())).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return summary.length >= 30 && /[\u4e00-\u9fff]/.test(summary) ? summary : null;
 }
 

@@ -146,7 +146,7 @@ try {
   await cards(a).first().waitFor();
   await guess(a, NAMES[wrong[1]], wrong[1]);
   await cards(a).nth(1).waitFor();
-  check(guestLookups.length >= 1 && !hostLookups.some(body => body.includes(`"${wrong[1]}"`)), '客人猜的作品由他自己查，房主沒有另外查');
+  check(guestLookups.length === 0 && hostLookups.length === 0, '熱門作品用題庫快照，誰都沒有查 VNDB');
   check((await cards(a).first().locator('h1, header b').textContent()).length > 0 && await cards(a).first().locator('.val').count() >= 10, '每次猜測一張卡，最新在上');
   check(await cards(a).first().locator('.cast img').count() > 0, '猜測卡上有角色立繪');
   await a.waitForTimeout(2500);
