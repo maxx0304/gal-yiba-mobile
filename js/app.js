@@ -69,9 +69,25 @@ function screen(name, body, actions = [], pinned = null, side = null) {
     for (const id of opened) root.querySelector(`details[data-id="${id}"]`)?.setAttribute('open', '');
     root.querySelectorAll('.cast').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
     window.scrollTo(0, same ? y : 0);
+    fitHome();
   };
   commit(swap, !same);
 }
+
+// 首頁一個畫面放完、不捲動：放不下就整頁等比縮小
+function fitHome() {
+  root.style.zoom = '';
+  root.style.minHeight = '';
+  if (!root.classList.contains('home')) return;
+  root.style.minHeight = '0';
+  const need = root.offsetHeight, room = window.innerHeight;
+  const zoom = need > room ? room / need : 1;
+  if (zoom < 1) root.style.zoom = String(zoom);
+  root.style.minHeight = `${room / zoom}px`;
+}
+// 打字時鍵盤會把視窗壓扁，那時不要跟著縮
+addEventListener('resize', () => { if (document.activeElement?.tagName !== 'INPUT') fitHome(); });
+addEventListener('load', fitHome);
 
 // 換到另一個畫面時用瀏覽器內建的 View Transitions 淡入淡出；同一畫面的資料更新直接換，不閃。
 // 轉場的回呼晚一拍才跑，期間又有新畫面就只換成最新的那一份，免得舊內容蓋回去。

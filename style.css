@@ -517,3 +517,13 @@ input:not([type=checkbox]) { border-width:2px; border-radius:14px; }
 @keyframes pulse { 50% { transform:scale(1.08); } }
 @keyframes fall { to { transform:translate(var(--drift), 105vh) rotate(var(--spin)); opacity:.7; } }
 @media (prefers-reduced-motion:reduce) { .outcome, .guess.pop, .guess.pop .val, #timer.low, .names li { animation:none; } }
+/* 首頁不捲動：矮螢幕先縮角色圖和間距，還放不下才整頁縮放（app.js 的 fitHome） */
+.home .mascot { height:clamp(96px, 24dvh, 190px); }
+.home .mascot img { height:calc(100% - 20px); }
+@media (max-height:700px) {
+  .home main { gap:8px; padding-top:8px; padding-bottom:8px; }
+  .home .foot { padding-top:8px; gap:4px; }
+  .home .card { padding:12px; gap:10px; }
+  .home .credit { font-size:.72rem; line-height:1.4; }
+  h1:not(.outcome) { font-size:2.2rem; }
+}
