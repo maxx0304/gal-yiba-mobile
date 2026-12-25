@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
 concurrency: snapshot
 jobs:
   build:
@@ -27,3 +28,7 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m '更新題庫快照'
           git push origin HEAD:main HEAD:gh-pages
+          # 用內建權杖推送不一定會觸發網站發布，主動要求一次
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}
