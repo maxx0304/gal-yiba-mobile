@@ -22,6 +22,19 @@ function setup({ delays = {} } = {}) {
 const flush = () => new Promise(r => setTimeout(r, 30));
 
 describe('房主控制器', () => {
+  it('計時挑戰：猜對就換下一部，題目在背景補上', async () => {
+    const { room, host, guest, control } = setup();
+    control.dispatch(host, { type: 'setRules', patch: { timed: true, speed: true } });
+    await control.dispatch(host, { type: 'start' });
+    control.tick();
+    await flush();
+    expect(room.series.length).toBe(2);
+    await control.dispatch(guest, { type: 'guess', id: 'v1' });
+    await flush();
+    expect(room.progress[guest].index).toBe(1);
+    expect(room.progress[host].index).toBe(0);
+    expect(room.series.length).toBe(3);
+  });
   it('表情只轉發、不改房間，太快或編號不對的不算', () => {
     const { room, guest, control, emotes, advance } = setup();
     const before = JSON.stringify(room);

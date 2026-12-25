@@ -38,13 +38,27 @@ async function load() {
   return picked;
 }
 
-export function homeCharacter() {
-  const figure = h('figure.mascot', { 'aria-hidden': 'true' });
+// 頭像：自己選過的優先，沒選就是這次首頁抽到的那位
+const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 無痕模式 */ } };
+export const chosenAvatar = () => read('avatar');
+export const chooseAvatar = c => write('avatar', c && { id: c.id, title: c.title, image: c.image });
+export const myAvatar = () => (chosenAvatar() ?? read('mascotLast'))?.image ?? null;
+export const knownCharacters = () => seen().filter(c => c.image);
+
+export function homeCharacter(onTap) {
+  const figure = h('button.mascot', { type: 'button', 'aria-label': '選頭像', onclick: onTap });
   const sample = h('div.sample', { 'aria-hidden': 'true' }, chips('開發商', 2009, '奇幻'));
-  load().then(c => {
-    if (!c) return figure.remove();
-    figure.append(h('img', { src: c.image, alt: '', referrerPolicy: 'no-referrer' }), h('figcaption', c.title));
+  const show = c => {
+    figure.append(h('img', { src: c.image, alt: '', referrerPolicy: 'no-referrer' }), h('span.cap', `${c.title}・點圖換頭像`));
     if (c.developer || c.year) sample.replaceChildren(...chips(c.developer, c.year, c.trait));
-  }).catch(() => figure.remove());
+  };
+  const chosen = chosenAvatar();
+  if (chosen) show(knownCharacters().find(c => c.id === chosen.id) ?? chosen);
+  else load().then(c => {
+    if (!c) return figure.append(h('span.cap', '點這裡選頭像'));
+    write('mascotLast', c);
+    show(c);
+  }).catch(() => figure.append(h('span.cap', '點這裡選頭像')));
   return { figure, sample };
 }

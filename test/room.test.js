@@ -182,21 +182,36 @@ describe('對局', () => {
     R.reveal(room);
     expect(room.phase).toBe('round_result');
   });
-  it('計時挑戰：猜對就換下一部，十分鐘到結算並留下每一部的猜法', () => {
-    const { room, ids: [me] } = lobby('solo', ['房主']);
+  it('計時挑戰：同一份題目單各自猜，時間到才公布', () => {
+    const { room, ids: [host, guest] } = lobby();
     R.setRules(room, { timed: true });
     R.startMatch(room, answer, T);
-    R.guess(room, me, wrong, T + 1000);
-    R.guess(room, me, answer, T + 9000);
-    expect(room.phase).toBe('round_result');
-    R.startRound(room, other, T + 12_000);
-    expect(R.viewFor(room, me, T + 12_000).log).toBe(null);
+    expect(R.needAnswer(room)).toBe(true);
+    R.addAnswer(room, other, T);
+    R.guess(room, host, wrong, T + 1000);
+    R.guess(room, host, answer, T + 9000);
+    const mine = R.viewFor(room, host, T + 9000);
+    expect([mine.phase, mine.round.number, mine.game.guesses.length, mine.round.answer, mine.log]).toEqual(['active', 2, 0, null, null]);
+    expect(R.viewFor(room, guest, T + 9000).round.number).toBe(1);
+    R.guess(room, host, other, T + 12_000);
+    expect(R.viewFor(room, host, T + 12_000).game.status).toBe('waiting');
+    expect(R.needAnswer(room)).toBe(true);
+    R.addAnswer(room, wrong, T + 13_000);
+    expect(R.viewFor(room, host, T + 13_000).game.status).toBe('active');
+    R.surrender(room, guest, T + 14_000);
     expect(R.endTimed(room, T + R.TIMED_MS - 1)).toBe(false);
     expect(R.endTimed(room, T + R.TIMED_MS)).toBe(true);
-    const v = R.viewFor(room, me, T + R.TIMED_MS);
-    expect(v.log.map(x => [x.number, x.ms, x.solver])).toEqual([[1, 9000, '房主'], [2, null, null]]);
-    expect(v.log[0].trails[0].guesses.map(g => g.status)).toEqual(['miss', 'exact']);
-    expect(room.scores[me]).toBe(1);
+    const v = R.viewFor(room, guest, T + R.TIMED_MS);
+    expect(v.log.map(x => x.trails.map(t => t.ms))).toEqual([[9000, null], [3000]]);
+    expect([room.scores[host], room.scores[guest], room.matchWinnerIds]).toEqual([2, 0, [host]]);
+  });
+  it('頭像只收 VNDB 的圖，並顯示給大家', () => {
+    const { room, ids: [host] } = lobby();
+    const p = R.join(room, 'avatar-player-key', '阿圖', 'https://t.vndb.org/ch/1.jpg');
+    const q = R.join(room, 'other-player-key', '阿壞', 'https://evil.example/x.png');
+    const players = R.viewFor(room, host, T).players;
+    expect(players.find(x => x.id === p.id).avatar).toBe('https://t.vndb.org/ch/1.jpg');
+    expect(players.find(x => x.id === q.id).avatar).toBe(null);
   });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);

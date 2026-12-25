@@ -6,7 +6,6 @@ const HOST_ONLY = new Set(['setRules', 'start', 'next', 'lobby', 'skipSetter', '
 const GUESS_GRACE_MS = 20_000;
 // 猜測的作品／角色資料由猜的人自己查（各自的 VNDB 額度）；等太久沒送來，房主才自己查
 const DATA_WAIT_MS = 12_000;
-export const NEXT_DELAY_MS = 2500;
 
 // 內容來自別人的手機：編號要對、圖片只收 VNDB 的網址
 const vndbImage = src => (typeof src === 'string' && src.startsWith('https://t.vndb.org/') ? src : null);
@@ -19,7 +18,7 @@ export function cleanData(data, id) {
 // services: { pickAnswerId, fetchVisualNovel, pickCharacter, fetchCharacter }
 export function createController({ room, services, notify, sendError, emote = () => {}, now = Date.now, dataWait = DATA_WAIT_MS }) {
   const emoted = new Map(); // 座位 -> 上次按表情的時間
-  let doneAt = null, retryAt = 0; // 計時挑戰：這一部什麼時候猜完、出題失敗後何時再試
+  let drawing = false, retryAt = 0; // 計時挑戰：題目在背景先出好；失敗後過一會再試
   const awaiting = new Map(); // 座位 -> 等他把查到的資料送來
   const pending = new Set(); // 正在查資料的座位
   let busy = false, queue = Promise.resolve();
@@ -66,6 +65,20 @@ export function createController({ room, services, notify, sendError, emote = ()
     notify();
   }
 
+  // 計時挑戰的題目單：跑最快的人猜到哪，就再多準備一部
+  async function refill() {
+    if (drawing || now() < retryAt || !R.needAnswer(room)) return;
+    drawing = true;
+    try {
+      R.addAnswer(room, await drawAnswer(), now());
+      notify();
+    } catch (e) {
+      retryAt = now() + 10_000;
+      sendError(R.hostId(room), e.message);
+    }
+    drawing = false;
+  }
+
   // own：猜的人說他自己查。房主先記下收到的時間（超時照這個算），資料到了再判定
   function fromPlayer(seat, id, fetch) {
     return new Promise(resolve => {
@@ -81,10 +94,11 @@ export function createController({ room, services, notify, sendError, emote = ()
 
   function submit(seat, vnId, own) {
     const round = room.round;
-    if (room.phase !== 'active' || round?.games[seat]?.status !== 'active') return sendError(seat, '現在不能猜');
+    const game = R.gameOf(room, seat);
+    if (room.phase !== 'active' || game?.status !== 'active') return sendError(seat, '現在不能猜');
     if (pending.has(seat)) return sendError(seat, '上一個答案還在處理');
     if (!(chars() ? /^c\d+$/ : /^v\d+$/).test(vnId)) return;
-    if (round.games[seat].guesses.some(g => g.visualNovelId === vnId)) return sendError(seat, chars() ? '這個角色猜過了' : '這部猜過了');
+    if (game.guesses.some(g => g.visualNovelId === vnId)) return sendError(seat, chars() ? '這個角色猜過了' : '這部猜過了');
     pending.add(seat);
     const received = now();
     const fetch = () => (chars() ? services.fetchCharacter(vnId) : services.fetchVisualNovel(vnId));
@@ -95,13 +109,15 @@ export function createController({ room, services, notify, sendError, emote = ()
     queue = queue.then(async () => {
       try {
         const vn = await loading;
-        if (room.round !== round) throw new Error('這一題已經結束');
+        // 查資料的時候換題了（跳過、下一題）就不算
+        if (room.round !== round || (room.rules.timed && R.gameOf(room, seat) !== game)) throw new Error('這一題已經結束');
         R.guess(room, seat, vn, received, now());
       } catch (e) {
         sendError(seat, e.message);
       }
       pending.delete(seat);
       notify();
+      refill();
     });
     return queue;
   }
@@ -159,7 +175,7 @@ export function createController({ room, services, notify, sendError, emote = ()
       case 'poolAdd': R.poolAdd(room, seat, action.item); break;
       case 'poolRemove': R.poolRemove(room, seat, action.id); break;
       case 'leave': R.leave(room, seat); break;
-      case 'surrender': R.surrender(room, seat); break;
+      case 'surrender': R.surrender(room, seat, now()); refill(); break;
       case 'lobby': if (!busy && (room.phase === 'finished' || room.phase === 'round_result')) R.toLobby(room); break;
       default: return;
     }
@@ -170,17 +186,7 @@ export function createController({ room, services, notify, sendError, emote = ()
   function tick() {
     const t = now();
     if (R.endTimed(room, t)) return notify();
-    // 計時挑戰：猜完停 2.5 秒看答案，接著出下一部
-    if (room.rules.timed && room.phase === 'round_result') {
-      doneAt ??= t;
-      if (!busy && t - doneAt >= NEXT_DELAY_MS && t >= retryAt) {
-        retryAt = t + 10_000;
-        withAnswer(R.hostId(room), vn => { if (room.phase === 'round_result') R.startRound(room, vn, now()); });
-      }
-      return;
-    }
-    doneAt = null;
-    retryAt = 0;
+    if (room.rules.timed) return refill();
     if (room.phase !== 'active') return;
     const waiting = new Set([...pending].filter(seat => t <= (room.round.games[seat]?.deadline ?? 0) + GUESS_GRACE_MS));
     const expired = R.expire(room, t, waiting);

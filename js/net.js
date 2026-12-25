@@ -63,7 +63,7 @@ export function hostPeer(code, { onMessage, onClose, onReady, onError }) {
 const SLOW_MS = 15_000;
 const SLOW_TEXT = '一直連不上房主。有開 Cloudflare WARP 或其他 VPN 請先關掉；再確認房主的畫面開著，雙方改連同一個 Wi-Fi 或手機熱點；如果是在 LINE 等 App 裡開的，改用 Safari 或 Chrome。仍在重試…';
 
-export function joinPeer(code, pid, name, { onMessage, onStatus }) {
+export function joinPeer(code, pid, name, { onMessage, onStatus, avatar }) {
   let peer, conn, timer, slow, lastPong = 0, stopped = false;
   const send = msg => {
     if (!conn?.open) return false;
@@ -88,7 +88,7 @@ export function joinPeer(code, pid, name, { onMessage, onStatus }) {
     mine.on('open', () => {
       if (!current()) return;
       conn = mine.connect(PREFIX + code, { reliable: true });
-      conn.on('open', () => { if (current()) { clearTimeout(slow); lastPong = Date.now(); onStatus(''); send({ type: 'join', name }); } });
+      conn.on('open', () => { if (current()) { clearTimeout(slow); lastPong = Date.now(); onStatus(''); send({ type: 'join', name, avatar }); } });
       conn.on('data', m => { if (!current()) return; lastPong = Date.now(); if (m.type !== 'pong') onMessage(m); });
       conn.on('close', () => { if (current()) retry(); });
     });

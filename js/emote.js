@@ -29,11 +29,11 @@ export function unmountEmotes() {
   document.querySelector('.bubbles')?.remove();
 }
 
-export function showEmote(name, id) {
+export function showEmote(name, id, face = null) {
   if (!validEmote(id)) return;
   let box = document.querySelector('.bubbles');
   if (!box) document.body.append(box = h('div.bubbles', { 'aria-live': 'polite' }));
-  const item = h('figure', h('img', { src: src(id), alt: '' }), h('figcaption', name));
+  const item = h('figure', h('img', { src: src(id), alt: '' }), h('figcaption', face ? h('img.face', { src: face, alt: '', referrerPolicy: 'no-referrer' }) : null, name));
   item.style.left = `${LANES[lane++ % LANES.length] + Math.random() * 2 - 1}%`;
   box.append(item);
   while (box.children.length > MAX_SHOWN) box.firstChild.remove();

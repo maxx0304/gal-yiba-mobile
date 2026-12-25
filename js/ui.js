@@ -23,6 +23,11 @@ export const button = (content, onclick, props = {}) => h('button', { type: 'but
 // 暱稱決定頭像顏色，同一個人每次都一樣
 export const face = name => ({ 'data-initial': [...String(name)][0] ?? '?', style: `--hue:${[...String(name)].reduce((n, c) => n * 31 + c.codePointAt(0), 7) % 360}` });
 
+// 清單裡的小頭像：有角色圖用圖，沒有就用暱稱第一個字
+export const avatar = p => (p.avatar
+  ? h('img.face', { src: p.avatar, alt: '', referrerPolicy: 'no-referrer' })
+  : h('span.face', { ...face(p.name) }));
+
 // 猜中時撒一把紙片（系統開「減少動態」就不撒）
 export function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -71,7 +76,7 @@ export function scoreboard(players, history, you) {
   return h('div.board-scroll', h('table.scoreboard',
     h('thead', h('tr', h('th', '玩家'), h('th', '總分'), rounds.map(r => h('th', `第${r.number}題`)))),
     h('tbody', ranked.map(p => h('tr', { class: p.id === you ? 'mine' : '' },
-      h('th', p.name), h('td.total', String(p.wins)),
+      h('th', avatar(p), p.name), h('td.total', String(p.wins)),
       rounds.map(r => { const n = r.gains[p.id]?.points; return h('td', n > 0 ? { class: 'got' } : {}, n > 0 ? `+${n}` : String(n ?? 0)); }))))));
 }
 
@@ -83,7 +88,7 @@ export function orderTable(players, everyone, solvers, you, pick) {
   if (!rows) return h('p.hint.center', '還沒有人猜');
   return h('div.board-scroll', h('table.order',
     h('thead', h('tr', h('th', ''), cols.map(p => h('th', { class: p.id === you ? 'mine' : '' },
-      button([h('b', p.name), solvers.includes(p.id) ? h('small', `第 ${solvers.indexOf(p.id) + 1} 個猜中`) : h('small', '沒猜中')], () => pick(p.id))))),),
+      button([avatar(p), h('b', p.name), solvers.includes(p.id) ? h('small', `第 ${solvers.indexOf(p.id) + 1} 個猜中`) : h('small', '沒猜中')], () => pick(p.id))))),),
     h('tbody', Array.from({ length: rows }, (_, i) => h('tr', h('th', String(i + 1)), cols.map(p => {
       const g = everyone[p.id][i];
       if (!g) return h('td', '');
