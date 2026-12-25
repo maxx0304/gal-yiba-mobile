@@ -46,7 +46,7 @@ export function chineseTitle(vn) {
 }
 
 // ── 搜尋與熱門清單（題庫與猜題共用）──
-const LIST_FIELDS = 'title,alttitle,released,titles.lang,titles.title,developers.name,developers.original,' +
+export const LIST_FIELDS = 'title,alttitle,released,titles.lang,titles.title,developers.name,developers.original,' +
   'image.thumbnail,image.sexual,image.violence';
 
 export function listItem(vn, match) {

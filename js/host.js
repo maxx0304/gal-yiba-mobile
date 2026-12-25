@@ -175,6 +175,10 @@ export function createController({ room, services, notify, sendError, emote = ()
       case 'poolAdd': R.poolAdd(room, seat, action.item); break;
       case 'poolRemove': R.poolRemove(room, seat, action.id); break;
       case 'leave': R.leave(room, seat); break;
+      case 'lookup':
+        if (pending.has(seat)) return sendError(seat, '上一個答案還在處理');
+        try { R.lookup(room, seat, action.label, now()); } catch (e) { sendError(seat, e.message); }
+        break;
       case 'surrender': R.surrender(room, seat, now()); refill(); break;
       case 'lobby': if (!busy && (room.phase === 'finished' || room.phase === 'round_result')) R.toLobby(room); break;
       default: return;

@@ -564,3 +564,9 @@ summary .who small { color:var(--muted); font-weight:400; margin:0; }
 @media (prefers-reduced-motion:reduce) { .seg button.on { animation:none; } }
 .facts > dt, .facts > dd { cursor:help; }
 .facts > dt::after { content:'ⓘ'; margin-left:2px; font-size:.7em; opacity:.55; }
+/* 查資料 */
+.play-actions { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:8px; width:100%; max-width:480px; align-self:center; }
+.play-actions button { min-height:50px; font-size:1rem; padding:8px 6px; }
+.sheet-clock { margin-left:auto; margin-right:8px; font-variant-numeric:tabular-nums; }
+.sheet > form .kinds { margin:0 0 8px; }
+.looked .link { min-height:36px; padding:0; }

@@ -93,6 +93,7 @@ export function orderTable(players, everyone, solvers, you, pick) {
       const g = everyone[p.id][i];
       if (!g) return h('td', '');
       if (g.timeout) return h('td', h('small', '超時'));
+      if (g.lookup) return h('td', h('small', `查 ${g.lookup}`));
       const hit = g.comparison.filter(c => c.status === 'exact').length;
       return h('td', { class: g.titleStatus === 'miss' ? '' : g.titleStatus },
         cover(g.cover, g.displayTitle), h('span', g.displayTitle), h('small', g.titleStatus === 'exact' ? '猜中' : `中 ${hit} 項`));
@@ -198,6 +199,7 @@ const relatedTitles = g => (g.kind === 'char' ? g.related ?? [] : [g.displayTitl
 export const seriesText = g => `與答案${seriesWord(g)}${relatedTitles(g).map(t => `《${t}》`).join('')}`;
 
 export function guessCard(g) {
+  if (g.lookup) return h('article.guess.timeout.looked', { 'data-lookup': g.lookup }, h('header', h('div', h('b', `查了 ${g.lookup}`), h('small', `第 ${g.guessNumber} 次`))));
   if (g.timeout) return h('article.guess.timeout', h('header', h('div', h('b', '超時，扣一次'), h('small', `第 ${g.guessNumber} 次`))));
   const byKey = new Map(g.comparison.map(r => [r.key, r]));
   return h('article.guess',

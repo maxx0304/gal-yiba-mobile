@@ -30,7 +30,7 @@ const clone = value => structuredClone(value);
 
 export function createRoom(code, mode = 'race') {
   return {
-    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), comparisonKeys: [...WORK_KEYS], mode, roundTimeSeconds: DEFAULT_TIME, subject: 'work', afterHit: 'continue', targetScore: 20 },
+    code, phase: 'lobby', players: [], rules: { ...clone(defaultGameRules), comparisonKeys: [...WORK_KEYS], mode, roundTimeSeconds: DEFAULT_TIME, subject: 'work', lookup: true, afterHit: 'continue', targetScore: 20 },
     custom: [], round: null, scores: {}, history: [], roundsPlayed: 0, winnerId: null, matchWinnerIds: [],
     recent: [], seq: 0, seats: {},
   };
@@ -125,6 +125,7 @@ export function setRules(room, patch) {
   if (typeof patch.timed === 'boolean') room.rules.timed = patch.timed;
   // 計時挑戰沿用競速規則，題目由系統接著出
   if (room.rules.timed) Object.assign(room.rules, { speed: true, setter: 'system' });
+  if (typeof patch.lookup === 'boolean') room.rules.lookup = patch.lookup;
   if (AFTER_HIT.includes(patch.afterHit)) room.rules.afterHit = patch.afterHit;
   if (SUBJECTS.includes(patch.subject)) {
     room.rules.subject = patch.subject;
@@ -364,6 +365,17 @@ function timeOut(room, id, now) {
 
 // 某個座位現在正在猜的那一局（計時挑戰每個人各自一局）
 export const gameOf = (room, id) => (room.rules.timed ? room.progress?.[id]?.game : room.round?.games[id]) ?? null;
+
+// 查資料：扣一心、重新倒數，不給任何判定。最後一心要留著猜；競速和計時沒有心，不開放
+export const canLookup = (room, id) => room.phase === 'active' && !!room.rules.lookup && !room.rules.speed
+  && room.round.games[id]?.status === 'active' && maxOf(room) - room.round.games[id].guesses.length >= 2;
+export function lookup(room, id, label, now = Date.now()) {
+  if (room.phase === 'active' && room.round?.games[id] && timeOut(room, id, now)) settleIfAllDone(room);
+  if (!canLookup(room, id)) throw new Error('現在不能查資料');
+  const game = room.round.games[id], number = game.guesses.length + 1;
+  const entry = { guessNumber: number, visualNovelId: `lookup-${number}`, lookup: String(label ?? '').slice(0, 60), displayTitle: '查資料', titleStatus: 'miss', comparison: [], cover: null, cast: [] };
+  room.round.games[id] = { ...game, guesses: [...game.guesses, entry], deadline: now + limit(room) };
+}
 
 // 判定一次猜測，回傳 { game, ok, error }
 function judge(room, game, visualNovel, answer, at) {

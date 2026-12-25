@@ -1,6 +1,7 @@
 // 畫面與連線。主畫面整個重畫；需要打字或捲動的面板（搜尋、設定、聊天）是獨立的 sheet，不受重畫影響。
 import * as R from './room.js';
 import { createController } from './host.js';
+import { openLookup, reopen, canReopen } from './lookup.js';
 import { snapshot, animateText } from './textfx.js';
 import { mountEmotes, unmountEmotes, showEmote } from './emote.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
@@ -140,6 +141,7 @@ function howTo() {
       h('p', '房主可以改成「大家輪流」出題：輪到的人挑答案、這題不猜，太簡單扣分，難度剛好加分。'),
       h('p', '房主可以選「競速」：次數不限、沒有時限，最快答對的人贏。'),
       h('p', '「計時」：大家拿同一份題目單各自猜，猜對立刻換下一部；10 分鐘到才公布每一部的答案、猜法和時間。'),
+      h('p', '沒頭緒可以「查資料」：用一個條件（年份、公司、繪師、劇本家、標籤）列出全部作品，查一次扣一心。每次都是全新的查詢，不能再篩；最後一心不能查。'),
       h('h3', '計分'),
       h('ul.points',
         h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
@@ -575,8 +577,9 @@ function lobby(v) {
       : rules.speed ? h('p.hint', `次數不限、沒有時限，最快答對的人得 ${R.SPEED_WIN} 分。`) : null,
     ctx.local || rules.speed ? null : h('div.line', h('h3', '猜中後'), choices([['continue', '繼續猜'], ['end', '直接結束']], rules.afterHit, afterHit => set({ afterHit }))),
     ctx.local || rules.timed ? null : h('div.line', h('h3', '幾分獲勝'), stepper(rules.targetScore, R.TARGET_MIN, R.TARGET_MAX, R.TARGET_STEP, targetScore => set({ targetScore }))),
+    rules.speed ? null : h('div.line', h('h3', '查資料'), choices([['on', '開放'], ['off', '關閉']], rules.lookup ? 'on' : 'off', x => set({ lookup: x === 'on' }))),
     rules.speed ? null : h('div.line', h('h3', '每次作答'), choices(R.TIME_OPTIONS.map(s => [s, `${s} 秒`]), rules.roundTimeSeconds, roundTimeSeconds => set({ roundTimeSeconds }))))
-    : h('p.hint.center', rules.timed ? '計時挑戰：10 分鐘內猜對最多部的人獲勝' : rules.speed ? `競速：次數不限，最快答對得 ${R.SPEED_WIN} 分，先得 ${rules.targetScore} 分獲勝` : `${rules.setter === 'turns' ? '大家輪流出題，' : ''}先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}`);
+    : h('p.hint.center', rules.timed ? '計時挑戰：10 分鐘內猜對最多部的人獲勝' : rules.speed ? `競速：次數不限，最快答對得 ${R.SPEED_WIN} 分，先得 ${rules.targetScore} 分獲勝` : `${rules.setter === 'turns' ? '大家輪流出題，' : ''}先得 ${rules.targetScore} 分獲勝，每次作答 ${rules.roundTimeSeconds} 秒，猜中後${rules.afterHit === 'end' ? '直接結束' : '繼續猜'}${rules.lookup ? '，可以查資料' : ''}`);
 
   const last = !ctx.local && v.history.length ? h('details', { 'data-id': 'score' }, h('summary', '上一場記分板'), scoreboard(v.players, v.history, v.you)) : null;
 
@@ -717,6 +720,16 @@ function roster(v) {
     p.id === v.nextSetter && p.id !== v.setter ? h('em', '下一位出題') : null)));
 }
 
+// 查資料面板要用到的房間資訊與動作
+const lookupOpts = () => ({
+  pool: view.rules.pool, char: view.rules.subject === 'char',
+  clock: () => clock(secondsLeft(deadlines[view?.you] ?? 0)),
+  mark: id => (view.game?.guesses.some(g => g.visualNovelId === id) ? '猜過了' : null),
+  guess: item => ctx.send({ type: 'guess', id: item.id }),
+  canPay: () => view.phase === 'active' && view.game?.status === 'active' && !view.pending && view.rules.maxGuesses - view.game.guesses.length >= 2,
+  pay: label => ctx.send({ type: 'lookup', label }),
+});
+
 let celebrated = '';
 function celebrate(v) {
   const key = `${v.code}:${v.round.number}:${startedAt >> 14}`;
@@ -764,6 +777,7 @@ function playing(v) {
   const records = [start, [...guesses].reverse().map((g, i) => {
     const card = guessCard(g);
     if (!i && isNew) card.classList.add('pop'); // 只有剛猜出來的那張彈一下
+    if (g.lookup && mine && canReopen(g.lookup)) card.append(button('再看清單', () => reopen(g.lookup, lookupOpts()), { class: 'link' }));
     return card;
   })];
   if (v.game?.status === 'won') celebrate(v);
@@ -776,9 +790,10 @@ function playing(v) {
     setterNote,
     v.pending ? h('p.pending', { role: 'status' }, '查資料中…') : null,
     !wide.matches && tab === 'board' ? [guesses.length ? null : start, board()] : records,
-  ], mine ? [button(v.rules.timed ? '跳過這一部' : '投降', () => {
+  ], mine ? [h('div.play-actions', v.rules.lookup && !v.rules.speed
+    ? button('查資料（扣一心）', () => openLookup(lookupOpts()), { class: 'tonal', disabled: left < 2 || !!v.pending }) : null, button(v.rules.timed ? '跳過這一部' : '投降', () => {
     if (confirm(v.rules.timed ? '跳過這一部？' : ctx.local ? ('投降並看答案？') : '投降這一題？不能再猜，等其他人猜完。')) ctx.send({ type: 'surrender' });
-  }, { class: 'surrender' }),
+  }, { class: 'surrender' })),
     v.rules.speed && !v.rules.timed && ctx.host && !ctx.local ? button('公布答案（結束這一題）', () => { if (confirm('不等了，直接公布答案？')) ctx.send({ type: 'reveal' }); }, { class: 'link' }) : null] : [
     h('p.hint.center', v.game?.status === 'waiting' ? '下一部準備中…' : v.game?.status === 'won' ? '你猜中了！等其他人猜完…' : v.game?.status === 'gave_up' ? '你投降了，等其他人猜完…' : v.game ? '次數用完了，等其他人猜完…' : v.setter === v.you ? '等大家猜完…' : '這題先看大家玩，下一題加入。'),
     people.length ? button('進入觀戰', () => watch(people.find(p => p.status === 'active')?.id ?? people[0].id), { class: 'primary' }) : null,

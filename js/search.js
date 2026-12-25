@@ -10,7 +10,7 @@ const BOPOMOFO = /[\u3105-\u312f\u02c7\u02ca\u02cb\u02d9]+/g;
 const keyOf = item => item.key ?? item.id;
 
 // 每列只放：小圖、名稱、一行副名稱（角色寫出自哪部）
-function row(item, mark, toggle, onclick) {
+export function row(item, mark, toggle, onclick) {
   const second = item.work ? item.original : item.original !== item.title ? item.original : null;
   return h('li', button([
     cover(item.image, item.title, 'thumb'),

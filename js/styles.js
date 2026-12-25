@@ -88,3 +88,22 @@ export function workTags(vndb = [], bangumi = []) {
   const rest = sorted(topics);
   return [...sorted(styles), ...rest.filter(t => !COMMON.has(t)), ...rest.filter(t => COMMON.has(t))];
 }
+
+// 原作對照表的標籤，對應到 VNDB 實際存在的編號（2026-12 逐一查證）
+const TOPIC_IDS = {
+  恋爱: ['g96'], 纯爱: ['g534'], 百合: ['g97', 'g1986'], BL: ['g98', 'g2002'], 推理: ['g323'], 惊悚: ['g789'], 猎奇: ['g162'],
+  心理: ['g253', 'g500', 'g3998'], 超现实: ['g846'], 校园: ['g47', 'g48', 'g389', 'g990'], 现代: ['g143', 'g60', 'g221'], 乡村: ['g1320'],
+  架空世界: ['g259'], 末世: ['g68', 'g457'], 太空: ['g53'], 军事: ['g46', 'g456', 'g647'], 魔法: ['g4'], 时间旅行: ['g249'], 轮回: ['g349'],
+  失忆: ['g152'], 疾病: ['g167', 'g282', 'g273', 'g196'], 犯罪: ['g322'], 家庭: ['g215', 'g3894'], 友情: ['g710'], 职场: ['g1357', 'g1800', 'g517'],
+  网络: ['g1407', 'g1530'], 夏日: ['g760'], 体育: ['g199'], 忍者: ['g50', 'g120', 'g296'], 人外: ['g202', 'g123', 'g400', 'g996', 'g481', 'g491', 'g5'],
+  同居: ['g420', 'g308'], 机器人: ['g2103', 'g377'], 赛博朋克: ['g682'], 蒸汽朋克: ['g608'],
+};
+// 查資料可以選的標籤：和猜測卡上看得到的同一批
+export function tagChoices() {
+  const byLabel = new Map();
+  const add = (label, ids) => byLabel.set(label, [...(byLabel.get(label) ?? []), ...ids]);
+  for (const [label, ids] of STYLES) if (ids.length) add(label, ids);
+  for (const [id, label] of Object.entries(EXTRA)) add(label, [id]);
+  for (const [label, ids] of Object.entries(TOPIC_IDS)) add(label, ids);
+  return [...byLabel].map(([label, ids]) => ({ label, ids }));
+}

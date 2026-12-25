@@ -213,6 +213,21 @@ describe('對局', () => {
     expect(players.find(x => x.id === p.id).avatar).toBe('https://t.vndb.org/ch/1.jpg');
     expect(players.find(x => x.id === q.id).avatar).toBe(null);
   });
+  it('查資料扣一心、重新倒數；最後一心、競速、關閉時不能查', () => {
+    const { room, ids: [me] } = lobby('solo', ['房主']);
+    R.startMatch(room, answer, T);
+    R.lookup(room, me, '年份：2009', T + 50_000);
+    const v = R.viewFor(room, me, T + 50_000);
+    expect(v.game.guesses).toMatchObject([{ lookup: '年份：2009', comparison: [] }]);
+    expect([v.round.remainingMs, v.game.status]).toEqual([60_000, 'active']);
+    room.rules.maxGuesses = 2;
+    expect(() => R.lookup(room, me, '年份：2010', T + 51_000)).toThrow('不能查');
+    room.rules.maxGuesses = 10;
+    room.rules.lookup = false;
+    expect(() => R.lookup(room, me, '年份：2010', T + 51_000)).toThrow('不能查');
+    Object.assign(room.rules, { lookup: true, speed: true });
+    expect(() => R.lookup(room, me, '年份：2010', T + 51_000)).toThrow('不能查');
+  });
   it('超時扣一次機會、重新倒數，用完就結算', () => {
     const { room, ids: [me] } = lobby('solo', ['房主']);
     R.startMatch(room, answer, T);
