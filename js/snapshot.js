@@ -1,18 +1,40 @@
 // 題庫快照：熱門作品與角色的資料跟網頁放在一起（data/，由 tools/build-snapshot.mjs 產生），
 // 抓的是自己的網站，不佔 VNDB 的查詢額度。抓不到或不在裡面就回 null，呼叫的人再去問 API。
-import { SNAPSHOT } from './snapshot-version.js';
+import { SNAPSHOT, SIZES } from './snapshot-version.js';
 
 export const snap = { fetch: (...args) => globalThis.fetch(...args) };
 const files = new Map();
-export const clearSnapshot = () => files.clear();
+export const clearSnapshot = () => { files.clear(); got.clear(); };
+
+// 大檔的下載進度，給畫面上的進度條用。got：檔名 → 已收到的位元組，-1 是失敗
+const got = new Map(), watchers = new Set();
+export const onProgress = fn => { watchers.add(fn); };
+const tell = (name, bytes) => { if (name in SIZES) { got.set(name, bytes); watchers.forEach(fn => fn()); } };
+export function progress(names) {
+  const bytes = names.map(n => got.get(n) ?? 0), total = names.reduce((sum, n) => sum + SIZES[n], 0);
+  return { failed: bytes.includes(-1), ratio: Math.min(1, bytes.reduce((a, b) => a + Math.max(0, b), 0) / total) };
+}
+// 一邊收一邊回報；網站傳的是壓縮檔，這裡數的是解開後的大小
+async function readJson(name, res) {
+  if (!res.ok) return null;
+  if (!(name in SIZES) || !res.body?.getReader) return res.json();
+  const parts = [], reader = res.body.getReader();
+  for (let bytes = 0; ;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    tell(name, Math.min(bytes += value.length, SIZES[name] - 1));
+  }
+  return new Response(new Blob(parts)).json();
+}
 
 function file(name) {
   if (!files.has(name)) {
     const url = new URL(`../data/${name}.json?v=${SNAPSHOT}`, import.meta.url);
     // 網址帶版本號，內容不會變，存過就直接用
-    files.set(name, snap.fetch(url, { cache: 'force-cache', signal: AbortSignal.timeout(20_000) })
-      .then(r => (r.ok ? r.json() : null)).catch(() => null)
-      .then(data => { if (!data) files.delete(name); return data; }));
+    files.set(name, snap.fetch(url, { cache: 'force-cache', signal: AbortSignal.timeout(60_000) })
+      .then(res => readJson(name, res)).catch(() => null)
+      .then(data => { if (!data) files.delete(name); tell(name, data ? SIZES[name] : -1); return data; }));
   }
   return files.get(name);
 }

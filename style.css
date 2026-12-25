@@ -55,6 +55,9 @@ input:not([type=checkbox]) { width:100%; min-height:48px; padding:8px 14px; bord
 .link.muted, .muted { color:var(--muted); }
 .wide { width:100%; }
 .center { text-align:center; align-self:center; }
+.loadbar { display:grid; gap:6px; margin-bottom:8px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.loadbar .track { height:8px; border-radius:4px; background:var(--soft); overflow:hidden; }
+.loadbar i { display:block; height:100%; width:0; border-radius:4px; background:var(--accent); transition:width .2s linear; }
 .hint, .credit { color:var(--muted); font-size:.82rem; }
 .credit { text-align:center; margin-top:auto; padding-top:16px; }
 .alert { border:1px solid var(--accent); color:var(--accent); border-radius:var(--radius); padding:10px 14px; font-size:.9rem; }

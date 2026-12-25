@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { snap, clearSnapshot } from '../js/snapshot.js';
+import { snap, clearSnapshot, snapWorks, progress, onProgress } from '../js/snapshot.js';
 import { api, clearCache, resetIndex, fetchVisualNovel, fetchStory, pickAnswerId, searchList, searchCharacters, searchKey } from '../js/vndb.js';
 import { bgm } from '../js/bangumi.js';
 import { fetchCharacter, workCharacters } from '../js/character.js';
@@ -71,4 +71,19 @@ test('快照抓不到時整個退回 API，之後會再試', async () => {
   expect(await pickAnswerId({}, 2)).toBe('v900');
   files = FILES;
   expect(['v1', 'v2']).toContain(await pickAnswerId({}, 2));
+});
+
+test('下載進度：邊收邊回報，載完是 100%，失敗會標出來', async () => {
+  const seen = [];
+  onProgress(() => seen.push(progress(['works']).ratio));
+  const text = new TextEncoder().encode(JSON.stringify(works));
+  snap.fetch = async () => new Response(new ReadableStream({ start(c) { c.enqueue(text.slice(0, 50)); c.enqueue(text.slice(50)); c.close(); } }));
+  expect((await snapWorks()).length).toBe(4);
+  expect(seen.length).toBe(3);
+  expect(seen[0]).toBeLessThan(seen[1]);
+  expect(seen[2]).toBe(1);
+  clearSnapshot();
+  snap.fetch = async () => { throw new Error('斷線'); };
+  expect(await snapWorks()).toBe(null);
+  expect(progress(['works']).failed).toBe(true);
 });

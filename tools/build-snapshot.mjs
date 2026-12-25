@@ -1,7 +1,7 @@
 // 產生題庫快照：node tools/build-snapshot.mjs [--limit 1024] [--dump 已解開的 VNDB 整包] [--bangumi 已解開的 Bangumi 整包]
 // 熱門作品與其角色的比較資料存成 data/，玩的時候就不用一直查 API。
 // 來源是 VNDB 每日整包、Bangumi 每週整包（只有文字，圖片只記網址），用和遊戲同一套換算程式。
-import { mkdirSync, readFileSync, writeFileSync, createWriteStream, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, createWriteStream, existsSync, rmSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { Readable } from 'node:stream';
@@ -107,12 +107,13 @@ const names = characters.sort((a, b) => rankOf(a) - rankOf(b)).map(c => {
 }).filter(Boolean);
 
 rmSync(path('data'), { recursive: true, force: true });
-let hash = createHash('sha256');
+const hash = createHash('sha256'), sizes = {};
 const write = (file, data) => { const text = JSON.stringify(data); hash.update(file).update(text); mkdirSync(new URL('.', path(file)), { recursive: true }); writeFileSync(path(file), text); };
 write('data/works.json', works);
 write('data/names.json', names);
 write('data/makers.json', { companies: [...companies.values()], staff: [...staff].map(([name, keys]) => [name, [...keys]]) });
 for (const [n, d] of Object.entries(casts)) write(`data/cast/${n}.json`, d);
 for (const [n, d] of Object.entries(people)) write(`data/people/${n}.json`, d);
-writeFileSync(path('js/snapshot-version.js'), `// 由 tools/build-snapshot.mjs 產生：題庫快照的版本\nexport const SNAPSHOT = '${hash.digest('hex').slice(0, 10)}';\n`);
+for (const n of ['works', 'makers', 'names']) sizes[n] = statSync(path(`data/${n}.json`)).size;
+writeFileSync(path('js/snapshot-version.js'), `// 由 tools/build-snapshot.mjs 產生：題庫快照的版本\nexport const SNAPSHOT = '${hash.digest('hex').slice(0, 10)}';\n// 大檔解開後的位元組數，算下載進度用\nexport const SIZES = ${JSON.stringify(sizes)};\n`);
 log('完成：作品', works.length, '角色', full.length, '可搜尋角色', names.length);

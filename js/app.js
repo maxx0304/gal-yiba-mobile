@@ -1,6 +1,7 @@
 // 畫面與連線。主畫面整個重畫；需要打字或捲動的面板（搜尋、設定、聊天）是獨立的 sheet，不受重畫影響。
 import * as R from './room.js';
 import { createController } from './host.js';
+import { snapNames, onProgress, progress } from './snapshot.js';
 import { openLookup, reopen, canReopen } from './lookup.js';
 import { snapshot, animateText } from './textfx.js';
 import { mountEmotes, unmountEmotes, showEmote } from './emote.js';
@@ -537,10 +538,31 @@ function picks(v) {
     button(ctx.local ? '＋ 指定要考的作品' : '＋ 大家都能加想考的作品', addWorks, { class: 'wide' }));
 }
 
+// 題庫下載進度：開始鈕上面一條，載完就收起來。存過的一下就好，所以晚一點才出現，免得閃一下
+const loadBar = (() => {
+  const label = h('small'), fill = h('i'), track = h('div.track', { role: 'progressbar', 'aria-label': '載入題庫', 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill);
+  const el = h('div.loadbar', { hidden: true }, label, track);
+  let names = ['works', 'makers'], since = 0;
+  const paint = () => {
+    const { ratio, failed } = progress(names), percent = Math.floor(ratio * 100);
+    if (ratio >= 1) since = 0; else since ||= Date.now();
+    el.hidden = !failed && (ratio >= 1 || Date.now() - since < 300);
+    track.hidden = failed;
+    label.textContent = failed ? '題庫載入失敗，會改用連線查詢，比較慢' : `載入題庫 ${percent}%`;
+    fill.style.width = `${percent}%`;
+    track.setAttribute('aria-valuenow', percent);
+  };
+  onProgress(paint);
+  return { el, show(list) { names = list; paint(); setTimeout(paint, 320); } };
+})();
+
 function lobby(v) {
   // 趁等人的時候先把熱門作品清單抓好，開局後第一次搜尋就不用等
   loadIndex().catch(() => {});
   const { rules } = v;
+  // 猜角色還要角色名單
+  if (rules.subject === 'char') snapNames();
+  loadBar.show(rules.subject === 'char' ? ['works', 'makers', 'names'] : ['works', 'makers']);
   const p = rules.pool;
   const alert = ctx.error ? h('p.alert', ctx.error) : null;
 
@@ -585,9 +607,9 @@ function lobby(v) {
 
   screen('lobby', [topbar(ctx.local ? '練習' : '房間'), alert, ctx.local ? [pool, rulesBox] : panes([invite, players, last], [pool, rulesBox])],
     ctx.host
-      ? [v.problem ? h('p.hint.center', v.problem) : null,
+      ? [loadBar.el, v.problem ? h('p.hint.center', v.problem) : null,
         button(v.busy ? '出題中…' : '開始', () => ctx.send({ type: 'start' }), { class: 'primary', disabled: v.busy || !!v.problem })]
-      : h('p.hint.center', '等房主按開始'));
+      : [loadBar.el, h('p.hint.center', '等房主按開始')]);
 }
 
 // ── 輪流出題 ──
