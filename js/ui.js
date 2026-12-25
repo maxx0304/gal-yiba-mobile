@@ -46,18 +46,36 @@ export const cover = (src, title, className = '') => (src
 
 // 圖沒載出來（網路不穩、撞到流量上限）自動重抓，間隔拉長到一分鐘好撐過限流；都不行才換成文字
 export const RETRY_MS = [1000, 3000, 8000, 20_000, 60_000];
-globalThis.document?.addEventListener('error', ({ target: img }) => {
-  if (img.tagName !== 'IMG' || !img.src.startsWith('https://t.vndb.org/')) return;
+const isRemote = img => img.tagName === 'IMG' && img.src.startsWith('https://t.vndb.org/');
+function retry(img, wait) {
   const tried = Number(img.dataset.retry ?? 0), src = img.src;
   if (tried < RETRY_MS.length) {
     img.dataset.retry = tried + 1;
-    setTimeout(() => { img.removeAttribute('src'); img.src = src; }, RETRY_MS[tried]);
+    img.dataset.waiting = '1';
+    img.removeAttribute('src');
+    // 隔一下再放回去，瀏覽器才會真的放棄卡住的那次；同一輪放回去會接著等舊的連線
+    setTimeout(() => { delete img.dataset.waiting; img.src = src; }, wait ?? RETRY_MS[tried]);
   } else if (img.classList.contains('cover')) {
     const text = h('span.cover.noimg', String(img.dataset.title ?? '').slice(0, 4));
     text.className = `${img.className} noimg`;
     img.replaceWith(text);
   }
-}, true);
+}
+globalThis.document?.addEventListener('error', ({ target: img }) => { if (isRemote(img)) retry(img); }, true);
+
+// 連線卡住時瀏覽器不會報錯，圖會一直空白：看得到的圖等太久就當作失敗，重新連一次
+export const STALL_MS = 10_000;
+const since = new WeakMap();
+if (globalThis.document) setInterval(() => {
+  if (document.hidden) return;
+  for (const img of document.images) {
+    if (img.complete || img.dataset.waiting || !isRemote(img)) { since.delete(img); continue; }
+    const box = img.getBoundingClientRect();
+    if (!box.width || box.bottom < 0 || box.top > innerHeight) { since.delete(img); continue; } // 還沒捲到的本來就不載
+    if (!since.has(img)) since.set(img, Date.now());
+    else if (Date.now() - since.get(img) >= STALL_MS) { since.delete(img); retry(img, 200); }
+  }
+}, 2000);
 
 // 沒標記的劇透通常寫在後段，先只露開頭
 export function excerpt(text, max = 90) {
