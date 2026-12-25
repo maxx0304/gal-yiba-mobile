@@ -500,8 +500,8 @@ input:not([type=checkbox]) { border-width:2px; border-radius:14px; }
 .val.partial { box-shadow:0 2px 0 color-mix(in oklch, var(--partial-dot) 65%, transparent); }
 .cover { box-shadow:0 2px 0 var(--line); }
 /* 剩餘次數用愛心 */
-.lives span { gap:1px; }
-.lives i { width:11px; height:11px; border-radius:0; background:var(--line);
+.lives span { gap:0; flex-wrap:nowrap; }
+.lives i { flex:0 1 11px; min-width:0; height:11px; border-radius:0; background:var(--line);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 22C5 16 0 12 0 6.5C0 3 2.8 0 6.3 0C8.7 0 10.900 1.400 12 3.500C13.100 1.400 15.300 0 17.700 0C21.200 0 24 3 24 6.500C24 12 19 16 12 22Z'/%3E%3C/svg%3E") center / contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 22C5 16 0 12 0 6.5C0 3 2.8 0 6.3 0C8.7 0 10.900 1.400 12 3.500C13.100 1.400 15.300 0 17.700 0C21.200 0 24 3 24 6.500C24 12 19 16 12 22Z'/%3E%3C/svg%3E") center / contain no-repeat; }
 .lives i.on { background:var(--pop); }
 #timer { font-weight:900; min-width:3.4em; text-align:center; padding:2px 8px; border-radius:999px; background:color-mix(in oklch, var(--accent) 18%, transparent); }
