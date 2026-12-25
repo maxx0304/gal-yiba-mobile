@@ -144,7 +144,7 @@ function howTo() {
       h('p', '沒頭緒可以「查資料」：用一個條件（年份、公司、繪師、劇本家、標籤）列出全部作品，查一次扣一心。每次都是全新的查詢，不能再篩；最後一心不能查。'),
       h('h3', '計分'),
       h('ul.points',
-        h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（10 人就是 10、9、8…）'),
+        h('li', '猜中：直接結束得 2 分；繼續猜依先後給分（20 人就是 20、19、18…）'),
         h('li', '第 1 次就中再加 12；第 2–3 次加 2；第 4 次加 1'),
         h('li', '沒猜中但猜到同系列作品（猜角色是同作品或同系列的角色）：1 分')),
       h('p', '每次作答各自倒數（房主可設定秒數），時間到扣一次機會、重新倒數。'),
@@ -805,7 +805,6 @@ function playing(v) {
 let podium = null;
 function openPodium(v) {
   closeNotice();
-  confetti();
   podium = { players: v.players, history: v.history, winners: v.matchWinnerIds };
   screenName = '';
   redraw();
@@ -814,20 +813,33 @@ function closePodium() {
   podium = null;
   screenName = '';
 }
+// 像舞台一樣由第三名往上揭曉，最後才亮冠軍。重畫時照已經過的時間接著演，不會重來
+const STEP_S = 1.3;
 function ceremony(v) {
   const ranked = [...podium.players].sort((a, b) => b.wins - a.wins);
   const rankOf = p => 1 + ranked.filter(x => x.wins > p.wins).length;
   const champions = ranked.filter(p => podium.winners.includes(p.id)).map(p => (p.id === v.you ? '你' : p.name));
+  const top = ranked.slice(0, 3);
+  const finale = .4 + STEP_S * (top.length - 1) + .7;
+  if (!podium.openedAt) {
+    podium.openedAt = Date.now();
+    const mine = podium;
+    setTimeout(() => { if (podium === mine) confetti(); }, finale * 1000);
+  }
+  const passed = (Date.now() - podium.openedAt) / 1000;
+  const at = seconds => `--at:${(seconds - passed).toFixed(2)}s`;
   // 站台順序：第二、第一、第三
-  const stand = [ranked[1], ranked[0], ranked[2]].filter(Boolean);
+  const stand = [top[1], top[0], top[2]].filter(Boolean);
   screen('ceremony', [
-    h('p.hint.center', '本場結束'),
-    h('h1.outcome', champions.length > 1 ? `${champions.join('、')} 並列冠軍` : champions[0] === '你' ? '你是冠軍！' : `${champions[0] ?? ranked[0]?.name} 是冠軍`),
-    h('ol.podium', stand.map(p => h('li', { class: `rank${Math.min(rankOf(p), 3)}${p.id === v.you ? ' mine' : ''}` },
-      avatar(p), h('b', p.name), h('small', `${p.wins} 分`), h('span', String(rankOf(p)))))),
+    h('div.reveal', { style: at(finale) }, h('p.hint.center', '本場冠軍'),
+      h('h1.outcome', champions.length > 1 ? `${champions.join('、')} 並列冠軍` : champions[0] === '你' ? '你是冠軍！' : `${champions[0] ?? ranked[0]?.name} 是冠軍`)),
+    h('div.stage',
+      h('ol.podium', stand.map(p => h('li', { class: `rank${Math.min(rankOf(p), 3)}${p.id === v.you ? ' mine' : ''}`, style: at(.4 + STEP_S * (top.length - 1 - top.indexOf(p))) },
+        h('div.who', avatar(p), h('b', p.name)), h('div.block', h('i', String(rankOf(p))), h('small', `${p.wins} 分`)))))),
+    h('div.reveal.after', { style: at(finale + .5) },
     ranked.length > 3 ? h('ul.players', ranked.slice(3).map(p => h('li',
       h('span.who', `${rankOf(p)}. `, avatar(p), p.name, p.id === v.you ? h('small', '（你）') : null), h('b', `${p.wins} 分`)))) : null,
-    h('details', { 'data-id': 'score' }, h('summary', '每一題的得分'), scoreboard(podium.players, podium.history, v.you)),
+    h('details', { 'data-id': 'score' }, h('summary', '每一題的得分'), scoreboard(podium.players, podium.history, v.you))),
   ], [
     button('回首頁', ctx.quit, { class: v.phase === 'lobby' ? 'link' : 'tonal' }),
     v.phase === 'lobby' ? button('回房間', () => { closePodium(); redraw(); }, { class: 'primary' })

@@ -453,19 +453,6 @@ body.with-emotes #app main { padding-bottom:64px; }
 .seg:has(button small) { flex-wrap:wrap; }
 .seg button:has(small) { flex:1 0 30%; }
 .seg button small { white-space:nowrap; }
-/* 頒獎台 */
-.podium { display:flex; justify-content:center; align-items:flex-end; gap:8px; list-style:none; margin:16px 0; }
-.podium li { flex:1; max-width:120px; min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; text-align:center; animation:rise .5s ease-out both; }
-.podium b { max-width:100%; overflow-wrap:anywhere; }
-.podium li.mine b { color:var(--accent); }
-.podium small { color:var(--muted); }
-.podium span { width:100%; display:grid; place-items:center; font-size:2rem; font-weight:800; border-radius:12px 12px 0 0; background:var(--surface); border:1px solid var(--line); }
-.podium .rank1 { animation-delay:.6s; }
-.podium .rank2 { animation-delay:.3s; }
-.podium .rank1 span { height:140px; background:var(--partial); color:var(--partial-ink); border-color:transparent; }
-.podium .rank2 span { height:100px; }
-.podium .rank3 span { height:72px; }
-@media (prefers-reduced-motion:reduce) { .podium li { animation:none; } }
 
 /* ── 遊戲感：版面不變，加上顏色、厚度和一點彈跳 ── */
 :root { --pop:oklch(64% 0.2 355); --pop-ink:oklch(99% 0.01 355); --gold:oklch(80% 0.16 85); --bounce:cubic-bezier(.2,1.6,.4,1); }
@@ -514,7 +501,6 @@ span.face::before { content:attr(data-initial); }
 .names li { display:flex; align-items:center; gap:6px; padding-left:4px; border-width:2px; border-radius:999px; animation:boing .4s var(--bounce); }
 .confetti { position:fixed; inset:0; z-index:12; overflow:hidden; pointer-events:none; }
 .confetti i { position:absolute; top:-14px; width:9px; height:14px; border-radius:2px; background:oklch(74% 0.18 var(--hue)); animation:fall 2.2s var(--delay) cubic-bezier(.25,.5,.6,1) both; }
-.podium .rank1 span { background:linear-gradient(180deg, var(--gold), color-mix(in oklch, var(--gold) 45%, var(--surface))); color:oklch(25% 0.06 75); }
 @keyframes boing { from { transform:scale(.82); opacity:0; } }
 @keyframes pulse { 50% { transform:scale(1.08); } }
 @keyframes fall { to { transform:translate(var(--drift), 105vh) rotate(var(--spin)); opacity:.7; } }
@@ -543,8 +529,6 @@ summary .who small { color:var(--muted); font-weight:400; margin:0; }
 .roster .face { width:22px; height:22px; }
 .scoreboard .face, .order .face, .who .face, h3 .face, summary .who small .face, .bubbles .face { margin-right:4px; }
 .order .face { width:28px; height:28px; }
-.podium .face { width:56px; height:56px; font-size:1.4rem; }
-.podium .rank1 .face { width:72px; height:72px; }
 .bubbles .face { width:16px; height:16px; }
 .mascot { border:0; background:none; box-shadow:none; padding:0; width:100%; cursor:pointer; min-height:0; }
 .mascot:active:not(:disabled) { box-shadow:none; }
@@ -570,3 +554,31 @@ summary .who small { color:var(--muted); font-weight:400; margin:0; }
 .sheet-clock { margin-left:auto; margin-right:8px; font-variant-numeric:tabular-nums; }
 .sheet > form .kinds { margin:0 0 8px; }
 .looked .link { min-height:36px; padding:0; }
+/* 頒獎台：三塊相連的階梯從下面升起，名字隨後彈出，冠軍最後亮燈 */
+.ceremony main { overflow:hidden; gap:12px; }
+.stage { position:relative; flex:1 0 auto; display:flex; align-items:flex-end; justify-content:center; min-height:min(56dvh,480px); }
+.podium { position:relative; display:flex; align-items:flex-end; justify-content:center; width:100%; max-width:560px; padding:0; margin:0; list-style:none; }
+.podium li { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
+.podium .who { display:flex; flex-direction:column; align-items:center; gap:6px; padding:0 4px 12px; max-width:100%; text-align:center; animation:boing .5s var(--bounce) calc(var(--at) + .5s) both; }
+.podium .who b { font-size:1.05rem; font-weight:800; line-height:1.25; max-width:100%; overflow-wrap:anywhere; }
+.podium .mine .who b { color:var(--accent); }
+.podium .face { width:60px; height:60px; margin:0; font-size:1.5rem; border:3px solid var(--tone); }
+.podium .block { width:100%; display:flex; flex-direction:column; align-items:center; gap:8px; padding-top:18px; color:var(--on); background:var(--tone); animation:block-up .6s cubic-bezier(.2,.9,.3,1.12) var(--at) both; transform-origin:bottom; }
+.podium .block i { width:44px; height:44px; display:grid; place-items:center; border-radius:50%; font-style:normal; font-size:1.5rem; font-weight:900; color:#1b2238; background:var(--medal); }
+.podium .block small { color:inherit; font-size:1rem; font-weight:800; }
+/* 只有冠軍用亮色（和深藍底對比的金），二三名用背景同色系，不搶 */
+.podium .rank1 { --tone:#f5b83d; --on:#1b2238; --medal:#fff6dc; z-index:1; }
+.podium .rank2 { --tone:#40527a; --on:#fff; --medal:#dfe5f1; }
+.podium .rank3 { --tone:#2e3c5c; --on:#fff; --medal:#dba677; }
+.podium .rank1 .block { height:min(30dvh,250px); border-radius:14px 14px 0 0; }
+.podium .rank2 .block { height:min(21dvh,175px); }
+.podium .rank3 .block { height:min(15dvh,125px); }
+.podium li:first-child .block { border-top-left-radius:14px; }
+.podium li:last-child .block { border-top-right-radius:14px; }
+.podium .rank1 .face { width:88px; height:88px; font-size:2rem; }
+.podium .rank1 .who b { font-size:1.3rem; }
+.reveal { animation:boing .5s var(--bounce) var(--at) both; }
+.reveal .outcome { font-size:2rem; animation:none; }
+.reveal.after { display:flex; flex-direction:column; gap:12px; }
+@keyframes block-up { from { transform:translateY(110%); opacity:0; } 1% { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { .podium .who, .podium .block, .reveal { animation:none; } }

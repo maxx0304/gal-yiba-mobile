@@ -1,5 +1,5 @@
 // 房間狀態與賽制。完整狀態（含答案）只存在房主手機，其他人拿到的是 viewFor() 的結果。
-// 場景是面對面聚會：2–10 人同題搶答，房主按開始與下一題；也可以一個人練習。
+// 場景是面對面聚會：2–20 人同題搶答，房主按開始與下一題；也可以一個人練習。
 // 猜測判定沿用原作（js/core/）。
 import { defaultGameRules, comparisonKeys } from './core/domain.js';
 import { roundScores, END_BASE, setterScore } from './scoring.js';
@@ -7,7 +7,7 @@ import { createGameSessionForAnswer, submitGuess, visualNovelForRules, fameTierP
 import { defaultComparisonKeys } from './core/domain.js';
 import { CHAR_KEYS, characterGuess, compareList } from './character.js';
 
-export const CAPACITY = { solo: 1, race: 10 };
+export const CAPACITY = { solo: 1, race: 20 };
 export const CUSTOM_MAX = 60;
 export const CUSTOM_MIN = 3;
 export const DEVELOPERS_MAX = 5;
