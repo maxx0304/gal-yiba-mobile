@@ -110,22 +110,20 @@ export const castRow = cast => (cast?.length
 export function clueBoard(keys, guesses, title) {
   // 分列、順序、名稱都和猜測卡片一樣；猜中過同系列就放在最上面
   const hits = [...new Set(guesses.filter(g => g.titleStatus === 'partial').flatMap(relatedTitles))];
-  return h('article.guess.board', title ? h('header', h('div', h('b', title), h('small', `猜過 ${guesses.length} 次`))) : null, h('dl.facts', hits.length ? [h('dt', '同系列'), h('dd', hits.map(t => h('span.val.partial', `《${t}》`)))] : null, ROWS.map(([label, rowKeys]) => {
-    const present = rowKeys.filter(k => keys.includes(k));
-    if (!present.length) return null;
-    return [h('dt', label), h('dd', { 'data-key': present[0] }, present.flatMap(key => {
+  // 只收命中的：沒中的不列，整項都沒中就整列不出現（要看沒中什麼，翻猜測紀錄）
+  const rows = ROWS.map(([label, rowKeys]) => {
+    const chips = rowKeys.filter(k => keys.includes(k)).flatMap(key => {
       const clue = clueFor(key, guesses);
       const source = SOURCE[key] ?? '';
       // 清單型的 yes 是確定有的；範圍型（年份、評分）只有確定時才是綠色
       const tone = clue.state === 'solved' || clue.hint ? 'exact' : 'partial';
-      return [
-        ...clue.yes.map(t => h(`span.val.${tone}`, source + t)),
-        ...(clue.hint ?? []).map(t => h('span.val.partial', t)),
-        ...clue.no.map(t => h('span.val.not', { 'aria-label': /[↑↓]$/.test(t) ? source + t : `不是${source}${t}` }, source + t)),
-        clue.state === 'none' ? h('span.val.blank', present.length > 1 ? `${LABELS[key]} ?` : '?') : null,
-      ];
-    }))];
-  })));
+      return [...clue.yes.map(t => h(`span.val.${tone}`, source + t)), ...(clue.hint ?? []).map(t => h('span.val.partial', t))];
+    });
+    return chips.length ? [h('dt', label), h('dd', { 'data-key': rowKeys[0] }, chips)] : null;
+  }).filter(Boolean);
+  if (hits.length) rows.unshift([h('dt', '同系列'), h('dd', hits.map(t => h('span.val.partial', `《${t}》`)))]);
+  return h('article.guess.board', title ? h('header', h('div', h('b', title), h('small', `猜過 ${guesses.length} 次`))) : null,
+    rows.length ? h('dl.facts', rows) : h('p.hint', '還沒有命中的線索。'));
 }
 
 // 一次猜測一張卡：左邊項目名、右邊彩色小標籤。清單型的項目逐個上色，中了哪幾個一眼看得出來
@@ -140,6 +138,29 @@ const ROWS = [
   ['登場作品', ['appearances']], ['登場年份', ['debutYear', 'latestYear']], ['最高評分', ['topRating']], 
   ['標籤', ['traits']],
 ];
+// 點項目名或那一列的標籤會跳出的說明
+export const HELP = {
+  同系列: '你猜過的這些，和答案是同一部或同一系列（續作、前作、外傳、FD 等）。',
+  開發商: '製作公司。猜角色時看的是他代表作（最多人評分的那部）的公司。',
+  發行商: '發行公司。',
+  劇本家: '寫劇本的人。猜角色時看代表作。',
+  繪師: '原畫（沒有原畫資料時看角色設計）。猜角色時看代表作。',
+  發售年份: '第一次發售的西元年。箭頭表示答案比你猜的晚（↑）或早（↓），黃色代表差 2 年內。',
+  評分: 'VNDB 和 Bangumi 上這部作品的分數（滿分 10）。黃色代表差 0.3 分內。',
+  類型: '遊玩時數長短、是否全年齡、有沒有改編動畫。',
+  平台: '有推出過的平台。同一家的主機算同一個。',
+  語言: '官方推出過的語言。',
+  女主髮色: '可攻略女主角的髮色。',
+  標籤: '題材、屬性等標籤。綠色是答案也有的。',
+  作品性質: '角色出場作品的類型與題材，例如劇情作、奇幻。',
+  性別身分: '角色性別，以及在作品裡是主角、主要角色還是配角。',
+  髮色: '角色的髮色。',
+  瞳色: '角色的瞳色。',
+  登場作品: '這個角色出場過幾部作品。',
+  登場年份: '「首次」是角色第一次出場的年份，「最近」是最新一部出場作品的年份。',
+  最高評分: '角色出場過的作品裡，VNDB 分數最高那一部的分數（滿分 10）。是作品的分數，不是角色的。',
+};
+
 // 票數只比級距，直接寫級距，不寫實際數字
 function tierText(key, value) {
   const t = voteTierThresholds[key] ?? voteTierThresholds.vndbVoteCount;
@@ -147,7 +168,7 @@ function tierText(key, value) {
   const n = x => x.toLocaleString('zh-TW');
   return i === t.length ? `${n(t[i - 1])} 票以上` : `${n(i ? t[i - 1] : 0)}–${n(t[i] - 1)} 票`;
 }
-const SOURCE = { vndbRating: 'VNDB ', bangumiRating: 'BGM ', vndbVoteCount: 'VNDB ', bangumiVoteCount: 'BGM ', debutYear: '初 ', latestYear: '新 ' };
+const SOURCE = { vndbRating: 'VNDB ', bangumiRating: 'BGM ', vndbVoteCount: 'VNDB ', bangumiVoteCount: 'BGM ', debutYear: '首次 ', latestYear: '最近 ' };
 const same = s => String(s).normalize('NFKC').trim().toLocaleLowerCase();
 
 const chip = (status, text, mark, label) => h(`span.val.${status}`, { 'aria-label': label }, text, mark ? h('b', { 'aria-hidden': 'true' }, mark) : null);

@@ -12,7 +12,7 @@ import { themeButton } from './theme.js';
 import { homeCharacter, chosenAvatar, chooseAvatar, myAvatar, knownCharacters } from './mascot.js';
 import { openSheet, refreshSheets, closeSheets } from './sheet.js';
 import { comparisonKeys } from './core/domain.js';
-import { h, button, cover, excerpt, guessCard, clueBoard, avatar, confetti, seriesText, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
+import { h, button, cover, excerpt, guessCard, clueBoard, HELP, avatar, confetti, seriesText, castRow, scoreboard, orderTable, LABELS, formatValue } from './ui.js';
 
 const store = {
   get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
@@ -135,7 +135,7 @@ function howTo() {
         h('li', h('span.val.unknown', '沒有資料'), '看不出來')),
       h('p', '年份差 2 年內、評分差 0.3 分內算接近。'),
       h('p', '每猜一次多一張卡，最新的在最上面。清單型的項目（開發商、平台、髮色、各類標籤）一個一個上色，綠色的就是答案也有的。'),
-      h('p', '切到「線索整理」，把猜過的結果合起來：綠色是確定的，黃色是範圍，灰色是確定不是。'),
+      h('p', '切到「線索整理」，只收命中的：綠色是確定的，黃色是範圍；沒中的看猜測紀錄。'),
       h('p', '大家猜同一部，先到房主設定分數的人獲勝。「猜中後」可以選繼續猜（其他人接著猜）或直接結束。'),
       h('p', '房主可以改成「大家輪流」出題：輪到的人挑答案、這題不猜，太簡單扣分，難度剛好加分。'),
       h('p', '房主可以選「競速」：次數不限、沒有時限，最快答對的人贏。'),
@@ -170,6 +170,14 @@ function pickAvatar() {
     ],
   });
 }
+
+// 點猜測卡、線索整理的某一列，說明那一項在比什麼
+document.addEventListener('click', e => {
+  const cell = e.target.closest?.('.facts > dt, .facts > dd');
+  if (!cell) return;
+  const label = (cell.tagName === 'DT' ? cell : cell.previousElementSibling).textContent;
+  if (HELP[label]) openSheet(label, { render: () => [h('p', HELP[label])] });
+});
 
 function home(error) {
   closeSheets();

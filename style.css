@@ -562,3 +562,5 @@ summary .who small { color:var(--muted); font-weight:400; margin:0; }
 @keyframes ghost-out { to { transform:translateY(-14px) scale(.96); opacity:0; } }
 .seg button.on { animation:boing .28s var(--bounce); }
 @media (prefers-reduced-motion:reduce) { .seg button.on { animation:none; } }
+.facts > dt, .facts > dd { cursor:help; }
+.facts > dt::after { content:'ⓘ'; margin-left:2px; font-size:.7em; opacity:.55; }
